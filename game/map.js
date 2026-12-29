@@ -75,6 +75,143 @@ export function buildBuildingMap(levelId = 'living-room') {
     };
   }
 
+  // Level 2: Layered Locked Study with 3 guards, varied patrol routes
+  // (horizontal, vertical, and rectangular loop), more obstacles, and strategic hiding spots.
+  if (levelId === 'study') {
+    const rooms = [
+      { name: 'FOYER', x: 18, y: 310, w: 190, h: 212, color: '#1b2029' },
+      { name: 'WEST ARCHIVE', x: 18, y: 18, w: 220, h: 274, color: '#1a202b' },
+      { name: 'CENTRAL HALL', x: 208, y: 200, w: 340, h: 322, color: '#171c24' },
+      { name: 'LOCKED STUDY', x: 252, y: 18, w: 320, h: 168, color: '#1e222e' },
+      { name: 'EAST GALLERY', x: 562, y: 18, w: 210, h: 504, color: '#1b1d26' },
+      { name: 'ESCAPE BALCONY', x: 786, y: 18, w: 156, h: 504, color: '#142021' },
+    ];
+
+    const walls = [
+      // Outer perimeter
+      { id: 'wall-top', x: 0, y: 0, w: 960, h: wallT },
+      { id: 'wall-bottom', x: 0, y: 540 - wallT, w: 960, h: wallT },
+      { id: 'wall-left', x: 0, y: 0, w: wallT, h: 540 },
+      { id: 'wall-right', x: 960 - wallT, y: 0, w: wallT, h: 540 },
+
+      // Foyer / West Archive divider (doorway x=82..152)
+      { id: 'l2-foyer-n1', x: 18, y: 292, w: 64, h: 14 },
+      { id: 'l2-foyer-n2', x: 152, y: 292, w: 56, h: 14 },
+
+      // West Archive / Study divider (doorway y=96..162)
+      { id: 'l2-arch-e1', x: 238, y: 18, w: 14, h: 78 },
+      { id: 'l2-arch-e2', x: 238, y: 162, w: 14, h: 44 },
+
+      // Foyer / Central Hall divider (doorway y=384..456)
+      { id: 'l2-foyer-e1', x: 208, y: 306, w: 14, h: 78 },
+      { id: 'l2-foyer-e2', x: 208, y: 456, w: 14, h: 66 },
+
+      // Study south wall (doorway x=376..450)
+      { id: 'l2-study-s1', x: 252, y: 186, w: 124, h: 14 },
+      { id: 'l2-study-s2', x: 450, y: 186, w: 112, h: 14 },
+
+      // East Gallery west wall (two doorways: y=92..162 and y=360..436)
+      { id: 'l2-gal-w1', x: 562, y: 18, w: 14, h: 74 },
+      { id: 'l2-gal-w2', x: 562, y: 162, w: 14, h: 198 },
+      { id: 'l2-gal-w3', x: 562, y: 436, w: 14, h: 86 },
+
+      // Escape Balcony west wall (doorway y=226..306)
+      { id: 'l2-exit-w1', x: 772, y: 18, w: 14, h: 208 },
+      { id: 'l2-exit-w2', x: 772, y: 306, w: 14, h: 216 },
+    ];
+
+    const furniture = [
+      // West Archive bookshelves
+      { id: 'l2-shelf-1', kind: 'cabinet', x: 56, y: 66, w: 46, h: 92 },
+      { id: 'l2-shelf-2', kind: 'cabinet', x: 146, y: 66, w: 46, h: 92 },
+
+      // Locked Study desk & server
+      { id: 'l2-study-desk', kind: 'desk', x: 356, y: 46, w: 112, h: 42 },
+      { id: 'l2-study-server', kind: 'server', x: 274, y: 34, w: 56, h: 32 },
+
+      // Central Hall cover obstacles
+      { id: 'l2-hall-table', kind: 'table', x: 342, y: 332, w: 92, h: 52 },
+      { id: 'l2-hall-crate', kind: 'crate', x: 278, y: 434, w: 56, h: 46 },
+
+      // East Gallery display obstacles
+      { id: 'l2-gal-crate-1', kind: 'crate', x: 642, y: 196, w: 56, h: 56 },
+      { id: 'l2-gal-sofa', kind: 'sofa', x: 626, y: 34, w: 86, h: 30 },
+
+      // Escape Balcony cover
+      { id: 'l2-exit-crate', kind: 'crate', x: 816, y: 132, w: 58, h: 46 },
+    ];
+
+    const hidingZones = [
+      { id: 'l2-hide-foyer', label: 'HIDING SPOT', x: 34, y: 446, w: 56, h: 56 },
+      { id: 'l2-hide-arch', label: 'HIDING SPOT', x: 170, y: 222, w: 56, h: 56 },
+      { id: 'l2-hide-study', label: 'HIDING SPOT', x: 492, y: 34, w: 56, h: 56 },
+      { id: 'l2-hide-hall', label: 'HIDING SPOT', x: 486, y: 444, w: 60, h: 56 },
+      { id: 'l2-hide-gal', label: 'HIDING SPOT', x: 702, y: 444, w: 56, h: 56 },
+    ];
+
+    const interactables = [
+      { id: 'keycard', label: 'Keycard', x: 396, y: 98, w: 30, h: 20, collected: false },
+      { id: 'exit-door', label: 'Exit Door', x: 904, y: 226, w: 38, h: 80 },
+    ];
+
+    const guards = [
+      // Guard 1: Horizontal patrol across the Locked Study
+      {
+        x: 310,
+        y: 132,
+        w: 30,
+        h: 22,
+        waypoints: [
+          { x: 274, y: 132 },
+          { x: 516, y: 132 },
+        ],
+        speed: 88,
+        dir: 1,
+        turnDelay: 0.7,
+      },
+      // Guard 2: Rectangular loop patrol around the Central Hall table
+      {
+        x: 264,
+        y: 264,
+        w: 30,
+        h: 22,
+        waypoints: [
+          { x: 264, y: 264 },
+          { x: 486, y: 264 },
+          { x: 486, y: 416 },
+          { x: 264, y: 416 },
+        ],
+        speed: 82,
+        dir: 1,
+        turnDelay: 0.55,
+      },
+      // Guard 3: Vertical patrol through the East Gallery
+      {
+        x: 610,
+        y: 112,
+        w: 30,
+        h: 22,
+        waypoints: [
+          { x: 610, y: 98 },
+          { x: 610, y: 430 },
+        ],
+        speed: 94,
+        dir: 1,
+        turnDelay: 0.6,
+      },
+    ];
+
+    return {
+      rooms,
+      walls,
+      furniture,
+      hidingZones,
+      interactables,
+      guards,
+      spawn: { x: 112, y: 368 },
+    };
+  }
+
   // Room floor zones (for subtle floor coloring & labels)
   const rooms = [
     { name: 'ENTRY HALL', x: 18, y: 270, w: 230, h: 252, color: '#1b2029' },
