@@ -9,12 +9,26 @@
 <body>
   <div id="app">
     <header class="hud">
-      <h1>Safehouse Escape</h1>
-      <div id="status">Ready</div>
+      <div class="hud-brand">
+        <span class="hud-badge">MISSION 01</span>
+        <h1>Safehouse Escape</h1>
+      </div>
+      <div class="hud-info">
+        <div id="status" class="hud-pill">Room: Living Room</div>
+        <div id="timer" class="hud-pill hud-timer">00:00</div>
+      </div>
     </header>
-    <main id="game-container">
-      <canvas id="game-canvas" width="960" height="540"></canvas>
+
+    <main id="game-container" aria-label="Safehouse Escape game screen">
+      <canvas id="game-canvas" width="960" height="540">
+        Your browser does not support the HTML5 canvas element.
+      </canvas>
     </main>
+
+    <footer class="hud-footer">
+      <span>Click or tap objects to investigate</span>
+      <span class="hud-hint">ESC to pause</span>
+    </footer>
   </div>
 
   <script type="module" src="js/main.js"></script>
