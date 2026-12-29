@@ -5,6 +5,76 @@
 export function buildBuildingMap(levelId = 'living-room') {
   const wallT = 18;
 
+  // Level 1: Beginner-friendly tutorial with simple corridors, 1 patrolling guard,
+  // generous hiding spots, and a clearly marked safe exit.
+  if (levelId === 'living-room') {
+    const rooms = [
+      { name: 'START ZONE', x: 18, y: 18, w: 220, h: 504, color: '#1b222c' },
+      { name: 'MAIN CORRIDOR', x: 238, y: 140, w: 516, h: 260, color: '#171c24' },
+      { name: 'SAFE EXIT', x: 754, y: 18, w: 188, h: 504, color: '#142021' },
+    ];
+
+    const walls = [
+      // Outer perimeter
+      { id: 'wall-top', x: 0, y: 0, w: 960, h: wallT },
+      { id: 'wall-bottom', x: 0, y: 540 - wallT, w: 960, h: wallT },
+      { id: 'wall-left', x: 0, y: 0, w: wallT, h: 540 },
+      { id: 'wall-right', x: 960 - wallT, y: 0, w: wallT, h: 540 },
+
+      // Simple top & bottom corridor walls
+      { id: 'tut-top', x: 238, y: 126, w: 516, h: 14 },
+      { id: 'tut-bot', x: 238, y: 400, w: 516, h: 14 },
+
+      // Divider before Start Zone (wide opening y=200..340)
+      { id: 'tut-start-1', x: 238, y: 18, w: 14, h: 182 },
+      { id: 'tut-start-2', x: 238, y: 340, w: 14, h: 182 },
+
+      // Divider before Safe Exit (wide opening y=200..340)
+      { id: 'tut-exit-1', x: 754, y: 18, w: 14, h: 182 },
+      { id: 'tut-exit-2', x: 754, y: 340, w: 14, h: 182 },
+    ];
+
+    const furniture = [
+      { id: 'tut-desk', kind: 'desk', x: 72, y: 140, w: 90, h: 38 },
+      { id: 'tut-crate-1', kind: 'crate', x: 380, y: 242, w: 56, h: 48 },
+      { id: 'tut-crate-2', kind: 'crate', x: 560, y: 242, w: 56, h: 48 },
+    ];
+
+    const hidingZones = [
+      { id: 'hide-tut-1', label: 'HIDING SPOT', x: 274, y: 156, w: 68, h: 58 },
+      { id: 'hide-tut-2', label: 'HIDING SPOT', x: 468, y: 328, w: 68, h: 58 },
+      { id: 'hide-tut-3', label: 'HIDING SPOT', x: 664, y: 156, w: 68, h: 58 },
+    ];
+
+    const interactables = [
+      { id: 'keycard', label: 'Keycard', x: 102, y: 192, w: 30, h: 20, collected: false },
+      { id: 'exit-door', label: 'Exit Door', x: 904, y: 222, w: 38, h: 96 },
+    ];
+
+    const guards = [
+      {
+        x: 470,
+        y: 204,
+        w: 30,
+        h: 22,
+        minX: 350,
+        maxX: 700,
+        speed: 62,
+        dir: 1,
+      },
+    ];
+
+    return {
+      rooms,
+      walls,
+      furniture,
+      hidingZones,
+      interactables,
+      guards,
+      spawn: { x: 118, y: 272 },
+    };
+  }
+
   // Room floor zones (for subtle floor coloring & labels)
   const rooms = [
     { name: 'ENTRY HALL', x: 18, y: 270, w: 230, h: 252, color: '#1b2029' },
