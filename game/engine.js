@@ -18,10 +18,11 @@ export class GameEngine {
     this.elapsedTime = 0;
     this.lastReportedSecond = -1;
     this.running = false;
+    this.audioCtx = null;
 
     this.buttons = [];
     this.hoveredButtonId = null;
-    this.dustMotes = this.createDustMotes(28);
+    this.dustMotes = this.createDustMotes(30);
 
     this.handleResize = this.handleResize.bind(this);
     this.handleKeyDown = this.handleKeyDown.bind(this);
@@ -39,6 +40,36 @@ export class GameEngine {
       speedY: 6 + Math.random() * 10,
       alpha: 0.12 + Math.random() * 0.25,
     }));
+  }
+
+  playUiClick() {
+    if (!this.state.soundEnabled) return;
+    try {
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      if (!AudioCtx) return;
+      if (!this.audioCtx) this.audioCtx = new AudioCtx();
+      const osc = this.audioCtx.createOscillator();
+      const gain = this.audioCtx.createGain();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(520, this.audioCtx.currentTime);
+      osc.frequency.exponentialRampToValueAtTime(240, this.audioCtx.currentTime + 0.06);
+      gain.gain.setValueAtTime(0.08, this.audioCtx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.001, this.audioCtx.currentTime + 0.065);
+      osc.connect(gain);
+      gain.connect(this.audioCtx.destination);
+      osc.start();
+      osc.stop(this.audioCtx.currentTime + 0.07);
+    } catch {
+      // Ignore audio errors if blocked by browser policy
+    }
+  }
+
+  toggleSound() {
+    this.state.soundEnabled = !this.state.soundEnabled;
+    this.buttons = this.buildButtonsForState(this.state.phase);
+    if (this.state.soundEnabled) {
+      this.playUiClick();
+    }
   }
 
   start() {
@@ -89,11 +120,65 @@ export class GameEngine {
 
   buildButtonsForState(phase) {
     const cx = BASE_WIDTH / 2;
+    const soundButton = {
+      id: 'sound',
+      label: this.state.soundEnabled ? 'SOUND: ON' : 'SOUND: OFF',
+      x: BASE_WIDTH - 146,
+      y: 22,
+      w: 122,
+      h: 34,
+      isToggle: true,
+      active: this.state.soundEnabled,
+      action: () => this.toggleSound(),
+    };
 
     if (phase === GAME_STATES.MENU) {
       return [
-        { id: 'play', label: 'Play', x: cx - 120, y: 295, w: 240, h: 48, primary: true, action: () => this.startLevel(this.state.currentRoom) },
-        { id: 'levels', label: 'Select Level', x: cx - 120, y: 356, w: 240, h: 44, action: () => this.setState(GAME_STATES.LEVEL_SELECT) },
+        soundButton,
+        {
+          id: 'play',
+          label: 'PLAY MISSION',
+          x: cx - 135,
+          y: 274,
+          w: 270,
+          h: 52,
+          primary: true,
+          action: () => this.startLevel(this.state.currentRoom),
+        },
+        {
+          id: 'levels',
+          label: 'LEVEL SELECT',
+          x: cx - 135,
+          y: 340,
+          w: 270,
+          h: 44,
+          action: () => this.setState(GAME_STATES.LEVEL_SELECT),
+        },
+        {
+          id: 'instructions',
+          label: 'INSTRUCTIONS',
+          x: cx - 135,
+          y: 396,
+          w: 270,
+          h: 44,
+          action: () => this.setState(GAME_STATES.INSTRUCTIONS),
+        },
+      ];
+    }
+
+    if (phase === GAME_STATES.INSTRUCTIONS) {
+      return [
+        soundButton,
+        {
+          id: 'back',
+          label: 'BACK TO MENU',
+          x: cx - 110,
+          y: 422,
+          w: 220,
+          h: 44,
+          primary: true,
+          action: () => this.setState(GAME_STATES.MENU),
+        },
       ];
     }
 
@@ -105,7 +190,7 @@ export class GameEngine {
       const cards = LEVELS.map((level, i) => ({
         id: `level-${level.id}`,
         label: level.name,
-        subtitle: `Level ${level.number} · ${Math.floor(level.timeLimitSeconds / 60)}m`,
+        subtitle: `LEVEL ${level.number} · ${Math.floor(level.timeLimitSeconds / 60)}m`,
         x: startX + i * (cardW + gap),
         y: 210,
         w: cardW,
@@ -113,12 +198,12 @@ export class GameEngine {
         isCard: true,
         action: () => this.startLevel(level.id),
       }));
-      cards.push({
+      cards.push(soundButton, {
         id: 'back',
-        label: 'Back to Menu',
-        x: cx - 100,
-        y: 390,
-        w: 200,
+        label: 'BACK TO MENU',
+        x: cx - 110,
+        y: 392,
+        w: 220,
         h: 42,
         action: () => this.setState(GAME_STATES.MENU),
       });
@@ -127,36 +212,47 @@ export class GameEngine {
 
     if (phase === GAME_STATES.PAUSED) {
       return [
-        { id: 'resume', label: 'Resume', x: cx - 120, y: 225, w: 240, h: 46, primary: true, action: () => this.setState(GAME_STATES.PLAYING) },
-        { id: 'restart', label: 'Restart Level', x: cx - 120, y: 283, w: 240, h: 42, action: () => this.startLevel(this.state.currentRoom) },
-        { id: 'levels', label: 'Select Level', x: cx - 120, y: 337, w: 240, h: 42, action: () => this.setState(GAME_STATES.LEVEL_SELECT) },
-        { id: 'menu', label: 'Main Menu', x: cx - 120, y: 391, w: 240, h: 42, action: () => this.setState(GAME_STATES.MENU) },
+        soundButton,
+        { id: 'resume', label: 'RESUME', x: cx - 120, y: 225, w: 240, h: 46, primary: true, action: () => this.setState(GAME_STATES.PLAYING) },
+        { id: 'restart', label: 'RESTART LEVEL', x: cx - 120, y: 283, w: 240, h: 42, action: () => this.startLevel(this.state.currentRoom) },
+        { id: 'levels', label: 'LEVEL SELECT', x: cx - 120, y: 337, w: 240, h: 42, action: () => this.setState(GAME_STATES.LEVEL_SELECT) },
+        { id: 'menu', label: 'MAIN MENU', x: cx - 120, y: 391, w: 240, h: 42, action: () => this.setState(GAME_STATES.MENU) },
       ];
     }
 
     if (phase === GAME_STATES.GAME_OVER) {
       return [
-        { id: 'retry', label: 'Try Again', x: cx - 120, y: 295, w: 240, h: 46, primary: true, action: () => this.startLevel(this.state.currentRoom) },
-        { id: 'levels', label: 'Select Level', x: cx - 120, y: 353, w: 240, h: 42, action: () => this.setState(GAME_STATES.LEVEL_SELECT) },
-        { id: 'menu', label: 'Main Menu', x: cx - 120, y: 407, w: 240, h: 42, action: () => this.setState(GAME_STATES.MENU) },
+        soundButton,
+        { id: 'retry', label: 'TRY AGAIN', x: cx - 120, y: 295, w: 240, h: 46, primary: true, action: () => this.startLevel(this.state.currentRoom) },
+        { id: 'levels', label: 'LEVEL SELECT', x: cx - 120, y: 353, w: 240, h: 42, action: () => this.setState(GAME_STATES.LEVEL_SELECT) },
+        { id: 'menu', label: 'MAIN MENU', x: cx - 120, y: 407, w: 240, h: 42, action: () => this.setState(GAME_STATES.MENU) },
       ];
     }
 
     if (phase === GAME_STATES.VICTORY) {
       return [
-        { id: 'next', label: 'Next Level', x: cx - 120, y: 295, w: 240, h: 46, primary: true, action: () => {
-          const idx = LEVELS.findIndex((l) => l.id === this.state.currentRoom);
-          const next = LEVELS[(idx + 1) % LEVELS.length];
-          this.startLevel(next.id);
-        }},
-        { id: 'replay', label: 'Play Again', x: cx - 120, y: 353, w: 240, h: 42, action: () => this.startLevel(this.state.currentRoom) },
-        { id: 'menu', label: 'Main Menu', x: cx - 120, y: 407, w: 240, h: 42, action: () => this.setState(GAME_STATES.MENU) },
+        soundButton,
+        {
+          id: 'next',
+          label: 'NEXT LEVEL',
+          x: cx - 120,
+          y: 295,
+          w: 240,
+          h: 46,
+          primary: true,
+          action: () => {
+            const idx = LEVELS.findIndex((l) => l.id === this.state.currentRoom);
+            const next = LEVELS[(idx + 1) % LEVELS.length];
+            this.startLevel(next.id);
+          },
+        },
+        { id: 'replay', label: 'PLAY AGAIN', x: cx - 120, y: 353, w: 240, h: 42, action: () => this.startLevel(this.state.currentRoom) },
+        { id: 'menu', label: 'MAIN MENU', x: cx - 120, y: 407, w: 240, h: 42, action: () => this.setState(GAME_STATES.MENU) },
       ];
     }
 
-    // Minimal corner controls during active gameplay
     return [
-      { id: 'pause', label: 'Pause', x: BASE_WIDTH - 108, y: 18, w: 88, h: 34, action: () => this.setState(GAME_STATES.PAUSED) },
+      { id: 'pause', label: 'PAUSE', x: BASE_WIDTH - 108, y: 18, w: 88, h: 34, action: () => this.setState(GAME_STATES.PAUSED) },
     ];
   }
 
@@ -168,6 +264,9 @@ export class GameEngine {
         break;
       case GAME_STATES.LEVEL_SELECT:
         this.onStatusChange('Select Level');
+        break;
+      case GAME_STATES.INSTRUCTIONS:
+        this.onStatusChange('Briefing');
         break;
       case GAME_STATES.PLAYING:
         this.onStatusChange(`Room: ${roomName}`);
@@ -223,6 +322,7 @@ export class GameEngine {
     const { x, y } = this.getCanvasCoords(event);
     const hit = this.findButtonAt(x, y);
     if (hit && hit.action) {
+      if (hit.id !== 'sound') this.playUiClick();
       hit.action();
     }
   }
@@ -233,7 +333,10 @@ export class GameEngine {
         this.setState(GAME_STATES.PAUSED);
       } else if (this.state.phase === GAME_STATES.PAUSED) {
         this.setState(GAME_STATES.PLAYING);
-      } else if (this.state.phase === GAME_STATES.LEVEL_SELECT) {
+      } else if (
+        this.state.phase === GAME_STATES.LEVEL_SELECT ||
+        this.state.phase === GAME_STATES.INSTRUCTIONS
+      ) {
         this.setState(GAME_STATES.MENU);
       }
     } else if (
@@ -241,6 +344,7 @@ export class GameEngine {
       (event.key === 'Enter' || event.key === ' ')
     ) {
       event.preventDefault();
+      this.playUiClick();
       this.startLevel(this.state.currentRoom);
     }
   }
@@ -304,6 +408,9 @@ export class GameEngine {
       case GAME_STATES.MENU:
         this.drawMenuScreen(ctx);
         break;
+      case GAME_STATES.INSTRUCTIONS:
+        this.drawInstructionsScreen(ctx);
+        break;
       case GAME_STATES.LEVEL_SELECT:
         this.drawLevelSelectScreen(ctx);
         break;
@@ -333,34 +440,60 @@ export class GameEngine {
 
   drawBackground(ctx) {
     const wallGrad = ctx.createLinearGradient(0, 0, 0, 380);
-    wallGrad.addColorStop(0, '#1b2230');
-    wallGrad.addColorStop(1, '#121721');
+    wallGrad.addColorStop(0, '#18202c');
+    wallGrad.addColorStop(1, '#10151f');
     ctx.fillStyle = wallGrad;
     ctx.fillRect(0, 0, BASE_WIDTH, 380);
 
     const floorGrad = ctx.createLinearGradient(0, 380, 0, BASE_HEIGHT);
-    floorGrad.addColorStop(0, '#221b17');
-    floorGrad.addColorStop(1, '#120e0c');
+    floorGrad.addColorStop(0, '#1f1915');
+    floorGrad.addColorStop(1, '#0e0b09');
     ctx.fillStyle = floorGrad;
     ctx.fillRect(0, 380, BASE_WIDTH, BASE_HEIGHT - 380);
 
-    ctx.fillStyle = '#0e1118';
+    ctx.fillStyle = '#0d1016';
     ctx.fillRect(0, 374, BASE_WIDTH, 8);
 
-    ctx.strokeStyle = 'rgba(255, 255, 255, 0.04)';
-    ctx.lineWidth = 2;
-    for (let x = 80; x < BASE_WIDTH; x += 160) {
-      ctx.strokeRect(x, 40, 120, 300);
+    // Subtle tactical grid on walls
+    ctx.strokeStyle = 'rgba(148, 163, 184, 0.04)';
+    ctx.lineWidth = 1;
+    for (let x = 0; x < BASE_WIDTH; x += 60) {
+      ctx.beginPath();
+      ctx.moveTo(x, 0);
+      ctx.lineTo(x, 380);
+      ctx.stroke();
+    }
+    for (let y = 0; y < 380; y += 60) {
+      ctx.beginPath();
+      ctx.moveTo(0, y);
+      ctx.lineTo(BASE_WIDTH, y);
+      ctx.stroke();
     }
 
+    // Sweeping stealth spotlight beam
+    const sweepX = BASE_WIDTH / 2 + Math.sin(this.elapsedTime * 0.55) * 260;
+    const beamGrad = ctx.createLinearGradient(sweepX, 0, sweepX, 420);
+    beamGrad.addColorStop(0, 'rgba(56, 189, 248, 0.10)');
+    beamGrad.addColorStop(1, 'rgba(56, 189, 248, 0)');
+    ctx.fillStyle = beamGrad;
+    ctx.beginPath();
+    ctx.moveTo(sweepX - 18, 0);
+    ctx.lineTo(sweepX + 18, 0);
+    ctx.lineTo(sweepX + 150, 420);
+    ctx.lineTo(sweepX - 150, 420);
+    ctx.closePath();
+    ctx.fill();
+
+    // Warm overhead lamp flicker
     const flicker = 0.92 + Math.sin(this.elapsedTime * 3.1) * 0.05 + Math.sin(this.elapsedTime * 7.7) * 0.03;
     const lampGlow = ctx.createRadialGradient(BASE_WIDTH / 2, 110, 20, BASE_WIDTH / 2, 210, 460);
-    lampGlow.addColorStop(0, `rgba(245, 158, 11, ${0.22 * flicker})`);
-    lampGlow.addColorStop(0.5, `rgba(245, 158, 11, ${0.06 * flicker})`);
+    lampGlow.addColorStop(0, `rgba(245, 158, 11, ${0.20 * flicker})`);
+    lampGlow.addColorStop(0.5, `rgba(245, 158, 11, ${0.05 * flicker})`);
     lampGlow.addColorStop(1, 'rgba(0, 0, 0, 0)');
     ctx.fillStyle = lampGlow;
     ctx.fillRect(0, 0, BASE_WIDTH, BASE_HEIGHT);
 
+    // Locked door silhouette
     ctx.fillStyle = '#0f131b';
     ctx.fillRect(720, 140, 120, 234);
     ctx.strokeStyle = '#2d3748';
@@ -371,9 +504,10 @@ export class GameEngine {
     ctx.arc(742, 260, 5, 0, Math.PI * 2);
     ctx.fill();
 
+    // Vignette
     const vignette = ctx.createRadialGradient(BASE_WIDTH / 2, BASE_HEIGHT / 2, 220, BASE_WIDTH / 2, BASE_HEIGHT / 2, 620);
     vignette.addColorStop(0, 'rgba(0, 0, 0, 0)');
-    vignette.addColorStop(1, 'rgba(0, 0, 0, 0.55)');
+    vignette.addColorStop(1, 'rgba(0, 0, 0, 0.58)');
     ctx.fillStyle = vignette;
     ctx.fillRect(0, 0, BASE_WIDTH, BASE_HEIGHT);
   }
@@ -390,38 +524,114 @@ export class GameEngine {
   }
 
   drawMenuScreen(ctx) {
+    const cx = BASE_WIDTH / 2;
+
+    // Top-left stealth tag
+    ctx.textAlign = 'left';
+    ctx.fillStyle = '#94a3b8';
+    ctx.font = '600 12px system-ui, sans-serif';
+    ctx.fillText('OPS // BLACKOUT', 26, 44);
+
+    // Subtle crosshair emblem behind title
+    ctx.strokeStyle = 'rgba(245, 158, 11, 0.18)';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.arc(cx, 162, 62, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(cx - 78, 162);
+    ctx.lineTo(cx - 48, 162);
+    ctx.moveTo(cx + 48, 162);
+    ctx.lineTo(cx + 78, 162);
+    ctx.stroke();
+
+    // Kicker
     ctx.textAlign = 'center';
     ctx.fillStyle = '#f59e0b';
-    ctx.font = '600 14px system-ui, sans-serif';
-    ctx.fillText('SAFEHOUSE ESCAPE', BASE_WIDTH / 2, 165);
+    ctx.font = '700 13px system-ui, sans-serif';
+    ctx.fillText('CLASSIFIED ESCAPE OPERATION', cx, 118);
+
+    // Main title
+    ctx.fillStyle = '#f1f5f9';
+    ctx.font = '800 54px system-ui, sans-serif';
+    ctx.fillText('SAFEHOUSE ESCAPE', cx, 178);
+
+    // Accent divider line
+    ctx.fillStyle = '#f59e0b';
+    ctx.fillRect(cx - 56, 198, 112, 3);
+
+    // Tagline
+    ctx.fillStyle = '#9aa5b8';
+    ctx.font = '17px system-ui, sans-serif';
+    ctx.fillText('Stay unseen. Unlock the exits. Escape before time runs out.', cx, 232);
+
+    // Bottom hint
+    ctx.fillStyle = '#64748b';
+    ctx.font = '13px system-ui, sans-serif';
+    ctx.fillText('PRESS ENTER OR CLICK PLAY TO BEGIN', cx, 492);
+  }
+
+  drawInstructionsScreen(ctx) {
+    const cx = BASE_WIDTH / 2;
+
+    ctx.fillStyle = 'rgba(9, 11, 16, 0.72)';
+    ctx.fillRect(0, 0, BASE_WIDTH, BASE_HEIGHT);
+
+    // Briefing panel
+    ctx.fillStyle = 'rgba(18, 23, 33, 0.96)';
+    ctx.strokeStyle = '#2f3848';
+    ctx.lineWidth = 1.5;
+    this.roundRect(ctx, cx - 290, 92, 580, 306, 12);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.textAlign = 'center';
+    ctx.fillStyle = '#f59e0b';
+    ctx.font = '700 13px system-ui, sans-serif';
+    ctx.fillText('MISSION BRIEFING', cx, 130);
 
     ctx.fillStyle = '#eef1f6';
-    ctx.font = '700 46px system-ui, sans-serif';
-    ctx.fillText('Locked In. Find a Way Out.', BASE_WIDTH / 2, 220);
+    ctx.font = '700 30px system-ui, sans-serif';
+    ctx.fillText('How to Escape', cx, 166);
 
-    ctx.fillStyle = '#9aa5b8';
-    ctx.font = '18px system-ui, sans-serif';
-    ctx.fillText('Search the rooms, solve clues, and escape before time runs out.', BASE_WIDTH / 2, 258);
+    const lines = [
+      ['CLICK / TAP', 'Investigate objects, doors, and hidden clues inside the room.'],
+      ['STEALTH', 'Stay alert and watch the countdown before the safehouse locks down.'],
+      ['PAUSE', 'Press ESC or click PAUSE anytime to freeze the mission timer.'],
+      ['AUDIO', 'Use the top-right SOUND button to toggle interface sound effects.'],
+    ];
+
+    ctx.textAlign = 'left';
+    lines.forEach(([key, desc], idx) => {
+      const y = 216 + idx * 42;
+      ctx.fillStyle = '#f59e0b';
+      ctx.font = '700 13px system-ui, sans-serif';
+      ctx.fillText(key, cx - 246, y);
+
+      ctx.fillStyle = '#cbd5e1';
+      ctx.font = '15px system-ui, sans-serif';
+      ctx.fillText(desc, cx - 122, y);
+    });
   }
 
   drawLevelSelectScreen(ctx) {
-    ctx.fillStyle = 'rgba(9, 11, 16, 0.55)';
+    ctx.fillStyle = 'rgba(9, 11, 16, 0.58)';
     ctx.fillRect(0, 0, BASE_WIDTH, BASE_HEIGHT);
 
     ctx.textAlign = 'center';
     ctx.fillStyle = '#f59e0b';
-    ctx.font = '600 14px system-ui, sans-serif';
-    ctx.fillText('SELECT LEVEL', BASE_WIDTH / 2, 120);
+    ctx.font = '700 13px system-ui, sans-serif';
+    ctx.fillText('SELECT LEVEL', BASE_WIDTH / 2, 122);
 
     ctx.fillStyle = '#eef1f6';
     ctx.font = '700 36px system-ui, sans-serif';
-    ctx.fillText('Choose a Safehouse Room', BASE_WIDTH / 2, 164);
+    ctx.fillText('Choose a Safehouse Room', BASE_WIDTH / 2, 166);
   }
 
   drawPlayingScreen(ctx) {
     const level = ROOMS[this.state.currentRoom];
     ctx.textAlign = 'left';
-    ctx.fillStyle = 'rgba(15, 19, 27, 0.72)';
+    ctx.fillStyle = 'rgba(15, 19, 27, 0.76)';
     ctx.fillRect(20, 18, 280, 56);
     ctx.strokeStyle = '#2a3240';
     ctx.lineWidth = 1;
@@ -470,6 +680,20 @@ export class GameEngine {
         ctx.fillStyle = '#eef1f6';
         ctx.font = '700 22px system-ui, sans-serif';
         ctx.fillText(btn.label, btn.x + btn.w / 2, btn.y + 88);
+      } else if (btn.isToggle) {
+        ctx.fillStyle = hovered ? 'rgba(42, 50, 64, 0.95)' : 'rgba(15, 19, 27, 0.85)';
+        ctx.strokeStyle = btn.active ? '#f59e0b' : '#475569';
+        ctx.lineWidth = 1.5;
+        this.roundRect(ctx, btn.x, btn.y, btn.w, btn.h, 6);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillStyle = btn.active ? '#f59e0b' : '#94a3b8';
+        ctx.font = '700 12px system-ui, sans-serif';
+        ctx.fillText(btn.label, btn.x + btn.w / 2, btn.y + btn.h / 2);
+        ctx.textBaseline = 'alphabetic';
       } else {
         if (btn.primary) {
           ctx.fillStyle = hovered ? '#fbbf24' : '#f59e0b';
@@ -486,7 +710,7 @@ export class GameEngine {
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
         ctx.fillStyle = btn.primary ? '#0f1115' : '#eef1f6';
-        ctx.font = '600 16px system-ui, sans-serif';
+        ctx.font = '700 15px system-ui, sans-serif';
         ctx.fillText(btn.label, btn.x + btn.w / 2, btn.y + btn.h / 2);
         ctx.textBaseline = 'alphabetic';
       }

@@ -1,6 +1,7 @@
 export const GAME_STATES = {
   MENU: 'menu',
   LEVEL_SELECT: 'level_select',
+  INSTRUCTIONS: 'instructions',
   PLAYING: 'playing',
   PAUSED: 'paused',
   GAME_OVER: 'game_over',
@@ -15,5 +16,6 @@ export function createInitialState() {
     inventory: [],
     timerSeconds: 0,
     timeLimitSeconds: 180,
+    soundEnabled: true,
   };
 }
