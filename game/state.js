@@ -1,8 +1,19 @@
+export const GAME_STATES = {
+  MENU: 'menu',
+  LEVEL_SELECT: 'level_select',
+  PLAYING: 'playing',
+  PAUSED: 'paused',
+  GAME_OVER: 'game_over',
+  VICTORY: 'victory',
+};
+
 export function createInitialState() {
   return {
-    phase: 'title', // 'title' | 'playing' | 'paused' | 'escaped'
+    phase: GAME_STATES.MENU,
     currentRoom: 'living-room',
+    unlockedRooms: ['living-room', 'study', 'basement'],
     inventory: [],
     timerSeconds: 0,
+    timeLimitSeconds: 180,
   };
 }

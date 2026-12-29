@@ -1,5 +1,5 @@
-import { createInitialState } from './state.js';
-import { ROOMS } from './levels.js';
+import { createInitialState, GAME_STATES } from './state.js';
+import { LEVELS, ROOMS } from './levels.js';
 
 const BASE_WIDTH = 960;
 const BASE_HEIGHT = 540;
@@ -19,10 +19,13 @@ export class GameEngine {
     this.lastReportedSecond = -1;
     this.running = false;
 
+    this.buttons = [];
+    this.hoveredButtonId = null;
     this.dustMotes = this.createDustMotes(28);
 
     this.handleResize = this.handleResize.bind(this);
     this.handleKeyDown = this.handleKeyDown.bind(this);
+    this.handlePointerMove = this.handlePointerMove.bind(this);
     this.handlePointerDown = this.handlePointerDown.bind(this);
     this.loop = this.loop.bind(this);
   }
@@ -42,10 +45,11 @@ export class GameEngine {
     if (this.running) return;
     this.running = true;
 
-    this.updateStatus();
+    this.setState(GAME_STATES.MENU);
     this.handleResize();
     window.addEventListener('resize', this.handleResize);
     window.addEventListener('keydown', this.handleKeyDown);
+    this.canvas.addEventListener('pointermove', this.handlePointerMove);
     this.canvas.addEventListener('pointerdown', this.handlePointerDown);
 
     this.lastTimestamp = performance.now();
@@ -56,11 +60,129 @@ export class GameEngine {
     this.running = false;
     window.removeEventListener('resize', this.handleResize);
     window.removeEventListener('keydown', this.handleKeyDown);
+    this.canvas.removeEventListener('pointermove', this.handlePointerMove);
     this.canvas.removeEventListener('pointerdown', this.handlePointerDown);
 
     if (this.rafId !== null) {
       cancelAnimationFrame(this.rafId);
       this.rafId = null;
+    }
+  }
+
+  setState(nextPhase) {
+    this.state.phase = nextPhase;
+    this.hoveredButtonId = null;
+    this.buttons = this.buildButtonsForState(nextPhase);
+    this.updateStatus();
+  }
+
+  startLevel(levelId) {
+    const level = ROOMS[levelId] || LEVELS[0];
+    this.state.currentRoom = level.id;
+    this.state.timeLimitSeconds = level.timeLimitSeconds;
+    this.state.timerSeconds = 0;
+    this.state.inventory = [];
+    this.lastReportedSecond = -1;
+    this.onTimerChange(0);
+    this.setState(GAME_STATES.PLAYING);
+  }
+
+  buildButtonsForState(phase) {
+    const cx = BASE_WIDTH / 2;
+
+    if (phase === GAME_STATES.MENU) {
+      return [
+        { id: 'play', label: 'Play', x: cx - 120, y: 295, w: 240, h: 48, primary: true, action: () => this.startLevel(this.state.currentRoom) },
+        { id: 'levels', label: 'Select Level', x: cx - 120, y: 356, w: 240, h: 44, action: () => this.setState(GAME_STATES.LEVEL_SELECT) },
+      ];
+    }
+
+    if (phase === GAME_STATES.LEVEL_SELECT) {
+      const cardW = 240;
+      const cardH = 140;
+      const gap = 28;
+      const startX = cx - (cardW * LEVELS.length + gap * (LEVELS.length - 1)) / 2;
+      const cards = LEVELS.map((level, i) => ({
+        id: `level-${level.id}`,
+        label: level.name,
+        subtitle: `Level ${level.number} · ${Math.floor(level.timeLimitSeconds / 60)}m`,
+        x: startX + i * (cardW + gap),
+        y: 210,
+        w: cardW,
+        h: cardH,
+        isCard: true,
+        action: () => this.startLevel(level.id),
+      }));
+      cards.push({
+        id: 'back',
+        label: 'Back to Menu',
+        x: cx - 100,
+        y: 390,
+        w: 200,
+        h: 42,
+        action: () => this.setState(GAME_STATES.MENU),
+      });
+      return cards;
+    }
+
+    if (phase === GAME_STATES.PAUSED) {
+      return [
+        { id: 'resume', label: 'Resume', x: cx - 120, y: 225, w: 240, h: 46, primary: true, action: () => this.setState(GAME_STATES.PLAYING) },
+        { id: 'restart', label: 'Restart Level', x: cx - 120, y: 283, w: 240, h: 42, action: () => this.startLevel(this.state.currentRoom) },
+        { id: 'levels', label: 'Select Level', x: cx - 120, y: 337, w: 240, h: 42, action: () => this.setState(GAME_STATES.LEVEL_SELECT) },
+        { id: 'menu', label: 'Main Menu', x: cx - 120, y: 391, w: 240, h: 42, action: () => this.setState(GAME_STATES.MENU) },
+      ];
+    }
+
+    if (phase === GAME_STATES.GAME_OVER) {
+      return [
+        { id: 'retry', label: 'Try Again', x: cx - 120, y: 295, w: 240, h: 46, primary: true, action: () => this.startLevel(this.state.currentRoom) },
+        { id: 'levels', label: 'Select Level', x: cx - 120, y: 353, w: 240, h: 42, action: () => this.setState(GAME_STATES.LEVEL_SELECT) },
+        { id: 'menu', label: 'Main Menu', x: cx - 120, y: 407, w: 240, h: 42, action: () => this.setState(GAME_STATES.MENU) },
+      ];
+    }
+
+    if (phase === GAME_STATES.VICTORY) {
+      return [
+        { id: 'next', label: 'Next Level', x: cx - 120, y: 295, w: 240, h: 46, primary: true, action: () => {
+          const idx = LEVELS.findIndex((l) => l.id === this.state.currentRoom);
+          const next = LEVELS[(idx + 1) % LEVELS.length];
+          this.startLevel(next.id);
+        }},
+        { id: 'replay', label: 'Play Again', x: cx - 120, y: 353, w: 240, h: 42, action: () => this.startLevel(this.state.currentRoom) },
+        { id: 'menu', label: 'Main Menu', x: cx - 120, y: 407, w: 240, h: 42, action: () => this.setState(GAME_STATES.MENU) },
+      ];
+    }
+
+    // Minimal corner controls during active gameplay
+    return [
+      { id: 'pause', label: 'Pause', x: BASE_WIDTH - 108, y: 18, w: 88, h: 34, action: () => this.setState(GAME_STATES.PAUSED) },
+    ];
+  }
+
+  updateStatus() {
+    const roomName = ROOMS[this.state.currentRoom].name;
+    switch (this.state.phase) {
+      case GAME_STATES.MENU:
+        this.onStatusChange('Main Menu');
+        break;
+      case GAME_STATES.LEVEL_SELECT:
+        this.onStatusChange('Select Level');
+        break;
+      case GAME_STATES.PLAYING:
+        this.onStatusChange(`Room: ${roomName}`);
+        break;
+      case GAME_STATES.PAUSED:
+        this.onStatusChange('Paused');
+        break;
+      case GAME_STATES.GAME_OVER:
+        this.onStatusChange('Game Over');
+        break;
+      case GAME_STATES.VICTORY:
+        this.onStatusChange('Escaped!');
+        break;
+      default:
+        this.onStatusChange(roomName);
     }
   }
 
@@ -76,43 +198,50 @@ export class GameEngine {
     }
   }
 
+  getCanvasCoords(event) {
+    const rect = this.canvas.getBoundingClientRect();
+    return {
+      x: ((event.clientX - rect.left) / rect.width) * BASE_WIDTH,
+      y: ((event.clientY - rect.top) / rect.height) * BASE_HEIGHT,
+    };
+  }
+
+  findButtonAt(x, y) {
+    return this.buttons.find(
+      (btn) => x >= btn.x && x <= btn.x + btn.w && y >= btn.y && y <= btn.y + btn.h
+    );
+  }
+
+  handlePointerMove(event) {
+    const { x, y } = this.getCanvasCoords(event);
+    const hit = this.findButtonAt(x, y);
+    this.hoveredButtonId = hit ? hit.id : null;
+    this.canvas.style.cursor = hit ? 'pointer' : 'default';
+  }
+
+  handlePointerDown(event) {
+    const { x, y } = this.getCanvasCoords(event);
+    const hit = this.findButtonAt(x, y);
+    if (hit && hit.action) {
+      hit.action();
+    }
+  }
+
   handleKeyDown(event) {
     if (event.key === 'Escape') {
-      if (this.state.phase === 'playing') {
-        this.state.phase = 'paused';
-        this.updateStatus();
-      } else if (this.state.phase === 'paused') {
-        this.state.phase = 'playing';
-        this.updateStatus();
+      if (this.state.phase === GAME_STATES.PLAYING) {
+        this.setState(GAME_STATES.PAUSED);
+      } else if (this.state.phase === GAME_STATES.PAUSED) {
+        this.setState(GAME_STATES.PLAYING);
+      } else if (this.state.phase === GAME_STATES.LEVEL_SELECT) {
+        this.setState(GAME_STATES.MENU);
       }
     } else if (
-      this.state.phase === 'title' &&
+      this.state.phase === GAME_STATES.MENU &&
       (event.key === 'Enter' || event.key === ' ')
     ) {
       event.preventDefault();
-      this.beginGame();
-    }
-  }
-
-  handlePointerDown() {
-    if (this.state.phase === 'title' || this.state.phase === 'paused') {
-      this.beginGame();
-    }
-  }
-
-  beginGame() {
-    this.state.phase = 'playing';
-    this.updateStatus();
-  }
-
-  updateStatus() {
-    const roomName = ROOMS[this.state.currentRoom].name;
-    if (this.state.phase === 'paused') {
-      this.onStatusChange('Paused');
-    } else if (this.state.phase === 'title') {
-      this.onStatusChange(`Room: ${roomName}`);
-    } else {
-      this.onStatusChange(`Room: ${roomName}`);
+      this.startLevel(this.state.currentRoom);
     }
   }
 
@@ -132,8 +261,7 @@ export class GameEngine {
   update(dt) {
     this.elapsedTime += dt;
 
-    // Ambient dust motion runs even on the title screen
-    if (this.state.phase !== 'paused') {
+    if (this.state.phase !== GAME_STATES.PAUSED) {
       for (const mote of this.dustMotes) {
         mote.x += mote.speedX * dt;
         mote.y += mote.speedY * dt;
@@ -147,13 +275,16 @@ export class GameEngine {
       }
     }
 
-    // Continuous gameplay timer updates only while actively playing
-    if (this.state.phase === 'playing') {
+    if (this.state.phase === GAME_STATES.PLAYING) {
       this.state.timerSeconds += dt;
       const wholeSeconds = Math.floor(this.state.timerSeconds);
       if (wholeSeconds !== this.lastReportedSecond) {
         this.lastReportedSecond = wholeSeconds;
         this.onTimerChange(wholeSeconds);
+      }
+
+      if (this.state.timerSeconds >= this.state.timeLimitSeconds) {
+        this.setState(GAME_STATES.GAME_OVER);
       }
     }
   }
@@ -169,58 +300,67 @@ export class GameEngine {
     this.drawBackground(ctx);
     this.drawDustMotes(ctx);
 
-    if (this.state.phase === 'title') {
-      this.drawTitleOverlay(ctx);
-    } else if (this.state.phase === 'paused') {
-      this.drawPausedOverlay(ctx);
+    switch (this.state.phase) {
+      case GAME_STATES.MENU:
+        this.drawMenuScreen(ctx);
+        break;
+      case GAME_STATES.LEVEL_SELECT:
+        this.drawLevelSelectScreen(ctx);
+        break;
+      case GAME_STATES.PLAYING:
+        this.drawPlayingScreen(ctx);
+        break;
+      case GAME_STATES.PAUSED:
+        this.drawOverlayCard(ctx, 'PAUSED', 'Take a breath. The clock is stopped.');
+        break;
+      case GAME_STATES.GAME_OVER:
+        this.drawOverlayCard(ctx, 'GAME OVER', 'Time ran out. The safehouse remains locked.', '#ef4444');
+        break;
+      case GAME_STATES.VICTORY:
+        this.drawOverlayCard(ctx, 'ESCAPED!', `Cleared in ${this.formatTime(Math.floor(this.state.timerSeconds))}`, '#22c55e');
+        break;
     }
 
+    this.drawButtons(ctx);
     ctx.restore();
   }
 
+  formatTime(totalSeconds) {
+    const m = String(Math.floor(totalSeconds / 60)).padStart(2, '0');
+    const s = String(totalSeconds % 60).padStart(2, '0');
+    return `${m}:${s}`;
+  }
+
   drawBackground(ctx) {
-    // Wall gradient
     const wallGrad = ctx.createLinearGradient(0, 0, 0, 380);
     wallGrad.addColorStop(0, '#1b2230');
     wallGrad.addColorStop(1, '#121721');
     ctx.fillStyle = wallGrad;
     ctx.fillRect(0, 0, BASE_WIDTH, 380);
 
-    // Subtle wooden floor
     const floorGrad = ctx.createLinearGradient(0, 380, 0, BASE_HEIGHT);
     floorGrad.addColorStop(0, '#221b17');
     floorGrad.addColorStop(1, '#120e0c');
     ctx.fillStyle = floorGrad;
     ctx.fillRect(0, 380, BASE_WIDTH, BASE_HEIGHT - 380);
 
-    // Baseboard line
     ctx.fillStyle = '#0e1118';
     ctx.fillRect(0, 374, BASE_WIDTH, 8);
 
-    // Subtle wall paneling
     ctx.strokeStyle = 'rgba(255, 255, 255, 0.04)';
     ctx.lineWidth = 2;
     for (let x = 80; x < BASE_WIDTH; x += 160) {
       ctx.strokeRect(x, 40, 120, 300);
     }
 
-    // Flickering warm overhead lamp glow
     const flicker = 0.92 + Math.sin(this.elapsedTime * 3.1) * 0.05 + Math.sin(this.elapsedTime * 7.7) * 0.03;
-    const lampGlow = ctx.createRadialGradient(
-      BASE_WIDTH / 2,
-      110,
-      20,
-      BASE_WIDTH / 2,
-      210,
-      460
-    );
+    const lampGlow = ctx.createRadialGradient(BASE_WIDTH / 2, 110, 20, BASE_WIDTH / 2, 210, 460);
     lampGlow.addColorStop(0, `rgba(245, 158, 11, ${0.22 * flicker})`);
     lampGlow.addColorStop(0.5, `rgba(245, 158, 11, ${0.06 * flicker})`);
     lampGlow.addColorStop(1, 'rgba(0, 0, 0, 0)');
     ctx.fillStyle = lampGlow;
     ctx.fillRect(0, 0, BASE_WIDTH, BASE_HEIGHT);
 
-    // Silhouette of a locked door on the right
     ctx.fillStyle = '#0f131b';
     ctx.fillRect(720, 140, 120, 234);
     ctx.strokeStyle = '#2d3748';
@@ -231,15 +371,7 @@ export class GameEngine {
     ctx.arc(742, 260, 5, 0, Math.PI * 2);
     ctx.fill();
 
-    // Vignette
-    const vignette = ctx.createRadialGradient(
-      BASE_WIDTH / 2,
-      BASE_HEIGHT / 2,
-      220,
-      BASE_WIDTH / 2,
-      BASE_HEIGHT / 2,
-      620
-    );
+    const vignette = ctx.createRadialGradient(BASE_WIDTH / 2, BASE_HEIGHT / 2, 220, BASE_WIDTH / 2, BASE_HEIGHT / 2, 620);
     vignette.addColorStop(0, 'rgba(0, 0, 0, 0)');
     vignette.addColorStop(1, 'rgba(0, 0, 0, 0.55)');
     ctx.fillStyle = vignette;
@@ -257,33 +389,121 @@ export class GameEngine {
     ctx.globalAlpha = 1;
   }
 
-  drawTitleOverlay(ctx) {
+  drawMenuScreen(ctx) {
     ctx.textAlign = 'center';
-
     ctx.fillStyle = '#f59e0b';
     ctx.font = '600 14px system-ui, sans-serif';
-    ctx.fillText('SAFEHOUSE ESCAPE', BASE_WIDTH / 2, 210);
+    ctx.fillText('SAFEHOUSE ESCAPE', BASE_WIDTH / 2, 165);
 
     ctx.fillStyle = '#eef1f6';
-    ctx.font = '700 44px system-ui, sans-serif';
-    ctx.fillText('Locked In. Find a Way Out.', BASE_WIDTH / 2, 262);
+    ctx.font = '700 46px system-ui, sans-serif';
+    ctx.fillText('Locked In. Find a Way Out.', BASE_WIDTH / 2, 220);
 
     ctx.fillStyle = '#9aa5b8';
     ctx.font = '18px system-ui, sans-serif';
-    ctx.fillText('Click, tap, or press Enter to start', BASE_WIDTH / 2, 308);
+    ctx.fillText('Search the rooms, solve clues, and escape before time runs out.', BASE_WIDTH / 2, 258);
   }
 
-  drawPausedOverlay(ctx) {
+  drawLevelSelectScreen(ctx) {
     ctx.fillStyle = 'rgba(9, 11, 16, 0.55)';
     ctx.fillRect(0, 0, BASE_WIDTH, BASE_HEIGHT);
 
     ctx.textAlign = 'center';
+    ctx.fillStyle = '#f59e0b';
+    ctx.font = '600 14px system-ui, sans-serif';
+    ctx.fillText('SELECT LEVEL', BASE_WIDTH / 2, 120);
+
     ctx.fillStyle = '#eef1f6';
-    ctx.font = '700 40px system-ui, sans-serif';
-    ctx.fillText('PAUSED', BASE_WIDTH / 2, BASE_HEIGHT / 2 - 8);
+    ctx.font = '700 36px system-ui, sans-serif';
+    ctx.fillText('Choose a Safehouse Room', BASE_WIDTH / 2, 164);
+  }
+
+  drawPlayingScreen(ctx) {
+    const level = ROOMS[this.state.currentRoom];
+    ctx.textAlign = 'left';
+    ctx.fillStyle = 'rgba(15, 19, 27, 0.72)';
+    ctx.fillRect(20, 18, 280, 56);
+    ctx.strokeStyle = '#2a3240';
+    ctx.lineWidth = 1;
+    ctx.strokeRect(20, 18, 280, 56);
 
     ctx.fillStyle = '#f59e0b';
+    ctx.font = '600 12px system-ui, sans-serif';
+    ctx.fillText(`LEVEL ${level.number}`, 34, 38);
+
+    ctx.fillStyle = '#eef1f6';
+    ctx.font = '600 18px system-ui, sans-serif';
+    ctx.fillText(level.name, 34, 61);
+  }
+
+  drawOverlayCard(ctx, title, subtitle, accent = '#f59e0b') {
+    ctx.fillStyle = 'rgba(9, 11, 16, 0.65)';
+    ctx.fillRect(0, 0, BASE_WIDTH, BASE_HEIGHT);
+
+    ctx.textAlign = 'center';
+    ctx.fillStyle = accent;
+    ctx.font = '700 44px system-ui, sans-serif';
+    ctx.fillText(title, BASE_WIDTH / 2, 180);
+
+    ctx.fillStyle = '#cbd5e1';
     ctx.font = '18px system-ui, sans-serif';
-    ctx.fillText('Click or press ESC to resume', BASE_WIDTH / 2, BASE_HEIGHT / 2 + 28);
+    ctx.fillText(subtitle, BASE_WIDTH / 2, 222);
+  }
+
+  drawButtons(ctx) {
+    for (const btn of this.buttons) {
+      const hovered = btn.id === this.hoveredButtonId;
+
+      if (btn.isCard) {
+        ctx.fillStyle = hovered ? 'rgba(245, 158, 11, 0.16)' : 'rgba(21, 26, 34, 0.9)';
+        ctx.strokeStyle = hovered ? '#f59e0b' : '#2f3848';
+        ctx.lineWidth = 2;
+        this.roundRect(ctx, btn.x, btn.y, btn.w, btn.h, 10);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.textAlign = 'center';
+        ctx.fillStyle = '#f59e0b';
+        ctx.font = '600 13px system-ui, sans-serif';
+        ctx.fillText(btn.subtitle, btn.x + btn.w / 2, btn.y + 52);
+
+        ctx.fillStyle = '#eef1f6';
+        ctx.font = '700 22px system-ui, sans-serif';
+        ctx.fillText(btn.label, btn.x + btn.w / 2, btn.y + 88);
+      } else {
+        if (btn.primary) {
+          ctx.fillStyle = hovered ? '#fbbf24' : '#f59e0b';
+          ctx.strokeStyle = hovered ? '#fde68a' : '#f59e0b';
+        } else {
+          ctx.fillStyle = hovered ? 'rgba(42, 50, 64, 0.95)' : 'rgba(21, 26, 34, 0.9)';
+          ctx.strokeStyle = hovered ? '#f59e0b' : '#2f3848';
+        }
+        ctx.lineWidth = 1.5;
+        this.roundRect(ctx, btn.x, btn.y, btn.w, btn.h, 8);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillStyle = btn.primary ? '#0f1115' : '#eef1f6';
+        ctx.font = '600 16px system-ui, sans-serif';
+        ctx.fillText(btn.label, btn.x + btn.w / 2, btn.y + btn.h / 2);
+        ctx.textBaseline = 'alphabetic';
+      }
+    }
+  }
+
+  roundRect(ctx, x, y, w, h, r) {
+    ctx.beginPath();
+    ctx.moveTo(x + r, y);
+    ctx.lineTo(x + w - r, y);
+    ctx.quadraticCurveTo(x + w, y, x + w, y + r);
+    ctx.lineTo(x + w, y + h - r);
+    ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+    ctx.lineTo(x + r, y + h);
+    ctx.quadraticCurveTo(x, y + h, x, y + h - r);
+    ctx.lineTo(x, y + r);
+    ctx.quadraticCurveTo(x, y, x + r, y);
+    ctx.closePath();
   }
 }
