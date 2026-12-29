@@ -447,6 +447,19 @@ export function buildBuildingMap(levelId = 'living-room') {
       },
     ];
 
+    const lasers = [
+      // Synchronized alternating laser barriers across the Roof Deck
+      { id: 'laser-1', x: 300, y: 18, w: 6, h: 170, cycle: 3.6, onDuration: 1.8, phase: 0 },
+      { id: 'laser-2', x: 420, y: 188, w: 6, h: 164, cycle: 3.6, onDuration: 1.8, phase: 1.8 },
+      { id: 'laser-3', x: 520, y: 352, w: 6, h: 170, cycle: 3.6, onDuration: 1.8, phase: 0 },
+    ];
+
+    const movingHazards = [
+      // Sweeping security drone bar moving vertically between crates
+      { id: 'drone-1', x: 455, y: 120, w: 22, h: 22, minY: 60, maxY: 450, speed: 125, dir: 1 },
+      { id: 'drone-2', x: 632, y: 380, w: 22, h: 22, minY: 70, maxY: 450, speed: 135, dir: -1 },
+    ];
+
     return {
       rooms,
       walls,
@@ -455,6 +468,8 @@ export function buildBuildingMap(levelId = 'living-room') {
       hidingZones,
       interactables,
       cameras,
+      lasers,
+      movingHazards,
       guards,
       spawn: { x: 100, y: 390 },
     };

@@ -34,6 +34,8 @@ export class GameEngine {
     this.interactables = [];
     this.guards = [];
     this.cameras = [];
+    this.lasers = [];
+    this.movingHazards = [];
     this.lockedDoors = [];
     this.activePrompt = null;
     this.hasKey = false;
@@ -145,6 +147,8 @@ export class GameEngine {
     this.map = buildBuildingMap(this.state.currentRoom);
     this.lockedDoors = this.map.lockedDoors || [];
     this.cameras = this.map.cameras || [];
+    this.lasers = this.map.lasers || [];
+    this.movingHazards = this.map.movingHazards || [];
     this.solids = [...this.map.walls, ...this.map.furniture, ...this.lockedDoors.filter((d) => !d.open)];
     this.interactables = this.map.interactables;
     this.guards = this.map.guards;
@@ -528,6 +532,37 @@ export class GameEngine {
         if (cam.suspicion > maxSuspicion) maxSuspicion = cam.suspicion;
 
         if (cam.suspicion >= 1) {
+          this.state.detectionStatus = 'DETECTED';
+          this.setState(GAME_STATES.GAME_OVER);
+          return;
+        }
+      }
+
+      // Update timed laser barriers (synchronized on/off cycles)
+      for (const laser of this.lasers) {
+        const t = (this.elapsedTime + laser.phase) % laser.cycle;
+        laser.active = t < laser.onDuration;
+        laser.warning = !laser.active && t > laser.cycle - 0.5;
+
+        if (laser.active && rectsOverlap(playerBox, laser)) {
+          this.state.detectionStatus = 'DETECTED';
+          this.setState(GAME_STATES.GAME_OVER);
+          return;
+        }
+      }
+
+      // Update moving hazards (security drones)
+      for (const hz of this.movingHazards) {
+        hz.y += hz.dir * hz.speed * dt;
+        if (hz.y <= hz.minY) {
+          hz.y = hz.minY;
+          hz.dir = 1;
+        } else if (hz.y + hz.h >= hz.maxY) {
+          hz.y = hz.maxY - hz.h;
+          hz.dir = -1;
+        }
+
+        if (rectsOverlap(playerBox, hz)) {
           this.state.detectionStatus = 'DETECTED';
           this.setState(GAME_STATES.GAME_OVER);
           return;
@@ -977,6 +1012,41 @@ export class GameEngine {
       ctx.fillStyle = cam.active ? (cam.suspicion > 0.08 ? '#ef4444' : '#38bdf8') : '#475569';
       ctx.beginPath();
       ctx.arc(cam.x, cam.y, 4, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // 6.7 Timed laser barriers
+    for (const laser of this.lasers) {
+      if (laser.active) {
+        ctx.fillStyle = 'rgba(239, 68, 68, 0.85)';
+        ctx.fillRect(laser.x, laser.y, laser.w, laser.h);
+        ctx.fillStyle = 'rgba(254, 202, 202, 0.9)';
+        ctx.fillRect(laser.x + 2, laser.y, Math.max(1, laser.w - 4), laser.h);
+      } else if (laser.warning) {
+        ctx.fillStyle = 'rgba(245, 158, 11, 0.35)';
+        ctx.fillRect(laser.x, laser.y, laser.w, laser.h);
+      }
+      // Emitter caps
+      ctx.fillStyle = '#334155';
+      ctx.fillRect(laser.x - 3, laser.y - 3, laser.w + 6, 6);
+      ctx.fillRect(laser.x - 3, laser.y + laser.h - 3, laser.w + 6, 6);
+    }
+
+    // 6.8 Moving hazards (security drones)
+    for (const hz of this.movingHazards) {
+      const cx = hz.x + hz.w / 2;
+      const cy = hz.y + hz.h / 2;
+      ctx.fillStyle = 'rgba(239, 68, 68, 0.22)';
+      ctx.beginPath();
+      ctx.arc(cx, cy, 18, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#1e293b';
+      ctx.beginPath();
+      ctx.arc(cx, cy, 10, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#ef4444';
+      ctx.beginPath();
+      ctx.arc(cx, cy, 4, 0, Math.PI * 2);
       ctx.fill();
     }
 
