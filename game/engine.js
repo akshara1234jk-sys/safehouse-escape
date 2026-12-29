@@ -3,6 +3,7 @@ import { LEVELS, ROOMS } from './levels.js';
 import { Player } from './player.js';
 import { getPlayerBounds, rectsOverlap, resolveSolidCollisions } from './collision.js';
 import { buildBuildingMap } from './map.js';
+import { updateGuardAI } from './guard.js';
 
 const BASE_WIDTH = 960;
 const BASE_HEIGHT = 540;
@@ -456,14 +457,7 @@ export class GameEngine {
       // Update patrolling guards & detection status
       let nearGuard = false;
       for (const g of this.guards) {
-        g.x += g.dir * g.speed * dt;
-        if (g.x <= g.minX) {
-          g.x = g.minX;
-          g.dir = 1;
-        } else if (g.x + g.w >= g.maxX) {
-          g.x = g.maxX - g.w;
-          g.dir = -1;
-        }
+        updateGuardAI(g, dt, this.solids);
 
         const gx = g.x + g.w / 2;
         const gy = g.y + g.h / 2;
