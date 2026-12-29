@@ -1,6 +1,7 @@
 import { createInitialState, GAME_STATES } from './state.js';
 import { LEVELS, ROOMS } from './levels.js';
 import { Player } from './player.js';
+import { getPlayerBounds, rectsOverlap, resolveSolidCollisions } from './collision.js';
 
 const BASE_WIDTH = 960;
 const BASE_HEIGHT = 540;
@@ -25,7 +26,12 @@ export class GameEngine {
     this.hoveredButtonId = null;
     this.dustMotes = this.createDustMotes(30);
     this.keys = new Set();
-    this.player = new Player(220, 418);
+    this.player = new Player(110, 445);
+    this.solids = [];
+    this.interactables = [];
+    this.guard = null;
+    this.activePrompt = null;
+    this.hasKey = false;
 
     this.handleResize = this.handleResize.bind(this);
     this.handleKeyDown = this.handleKeyDown.bind(this);
@@ -120,9 +126,38 @@ export class GameEngine {
     this.state.timerSeconds = 0;
     this.state.inventory = [];
     this.lastReportedSecond = -1;
-    this.player.reset(220, 435);
+    this.hasKey = false;
+    this.activePrompt = null;
+    this.player.reset(110, 445);
+    this.setupRoomEntities();
     this.onTimerChange(0);
     this.setState(GAME_STATES.PLAYING);
+  }
+
+  setupRoomEntities() {
+    // Solid walls and floor obstacles (AABBs)
+    this.solids = [
+      { id: 'crate-left', label: 'Crate', x: 300, y: 405, w: 66, h: 42 },
+      { id: 'desk-mid', label: 'Desk', x: 510, y: 452, w: 96, h: 36 },
+    ];
+
+    // Interactive objects (AABBs)
+    this.interactables = [
+      { id: 'keycard', label: 'Keycard', x: 542, y: 420, w: 30, h: 20, collected: false },
+      { id: 'exit-door', label: 'Exit Door', x: 720, y: 374, w: 120, h: 26 },
+    ];
+
+    // Patrolling guard (AABB)
+    this.guard = {
+      x: 430,
+      y: 416,
+      w: 32,
+      h: 22,
+      minX: 385,
+      maxX: 690,
+      speed: 88,
+      dir: 1,
+    };
   }
 
   buildButtonsForState(phase) {
@@ -352,12 +387,32 @@ export class GameEngine {
         this.setState(GAME_STATES.MENU);
       }
     } else if (
+      this.state.phase === GAME_STATES.PLAYING &&
+      (event.key === 'e' || event.key === 'E')
+    ) {
+      this.handleInteract();
+    } else if (
       this.state.phase === GAME_STATES.MENU &&
       (event.key === 'Enter' || event.key === ' ')
     ) {
       event.preventDefault();
       this.playUiClick();
       this.startLevel(this.state.currentRoom);
+    }
+  }
+
+  handleInteract() {
+    if (!this.activePrompt) return;
+    if (this.activePrompt.id === 'keycard' && !this.activePrompt.collected) {
+      this.activePrompt.collected = true;
+      this.hasKey = true;
+      this.state.inventory.push('Keycard');
+      this.playUiClick();
+    } else if (this.activePrompt.id === 'exit-door') {
+      if (this.hasKey) {
+        this.playUiClick();
+        this.setState(GAME_STATES.VICTORY);
+      }
     }
   }
 
@@ -398,6 +453,40 @@ export class GameEngine {
         minY: 388,
         maxY: 498,
       });
+
+      // Resolve solid wall & obstacle collisions
+      resolveSolidCollisions(this.player, this.solids);
+
+      // Update patrolling guard
+      if (this.guard) {
+        this.guard.x += this.guard.dir * this.guard.speed * dt;
+        if (this.guard.x <= this.guard.minX) {
+          this.guard.x = this.guard.minX;
+          this.guard.dir = 1;
+        } else if (this.guard.x + this.guard.w >= this.guard.maxX) {
+          this.guard.x = this.guard.maxX - this.guard.w;
+          this.guard.dir = -1;
+        }
+      }
+
+      const playerBox = getPlayerBounds(this.player);
+
+      // Guard collision (triggers game over if player is not hiding)
+      if (this.guard && !this.player.isHiding && rectsOverlap(playerBox, this.guard)) {
+        this.setState(GAME_STATES.GAME_OVER);
+        return;
+      }
+
+      // Interactive object collision check
+      this.activePrompt = null;
+      for (const obj of this.interactables) {
+        if (obj.collected) continue;
+        if (rectsOverlap(playerBox, obj)) {
+          this.activePrompt = obj;
+          break;
+        }
+      }
+
       this.state.timerSeconds += dt;
       const wholeSeconds = Math.floor(this.state.timerSeconds);
       if (wholeSeconds !== this.lastReportedSecond) {
@@ -647,7 +736,75 @@ export class GameEngine {
   }
 
   drawPlayingScreen(ctx) {
+    // Draw obstacles (solid AABBs)
+    for (const s of this.solids) {
+      ctx.fillStyle = s.id === 'crate-left' ? '#3b2f26' : '#2a3342';
+      ctx.fillRect(s.x, s.y - 18, s.w, s.h + 18);
+      ctx.strokeStyle = '#181c24';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(s.x, s.y - 18, s.w, s.h + 18);
+    }
+
+    // Draw interactive keycard
+    for (const obj of this.interactables) {
+      if (obj.id === 'keycard' && !obj.collected) {
+        const pulse = 0.7 + Math.sin(this.elapsedTime * 5) * 0.3;
+        ctx.fillStyle = `rgba(245, 158, 11, ${pulse})`;
+        ctx.fillRect(obj.x + 6, obj.y + 4, 18, 11);
+        ctx.strokeStyle = '#fef3c7';
+        ctx.lineWidth = 1;
+        ctx.strokeRect(obj.x + 6, obj.y + 4, 18, 11);
+      }
+    }
+
+    // Draw patrolling guard
+    if (this.guard) {
+      const g = this.guard;
+      const gx = g.x + g.w / 2;
+      const gy = g.y + g.h;
+      ctx.save();
+      ctx.translate(gx, gy);
+      // Guard shadow
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.45)';
+      ctx.beginPath();
+      ctx.ellipse(0, 0, 18, 6, 0, 0, Math.PI * 2);
+      ctx.fill();
+      // Guard body
+      ctx.fillStyle = '#7f1d1d';
+      ctx.fillRect(-11, -50, 22, 34);
+      ctx.fillStyle = '#1e293b';
+      ctx.fillRect(-10, -18, 8, 16);
+      ctx.fillRect(2, -18, 8, 16);
+      // Guard head & visor
+      ctx.fillStyle = '#111827';
+      ctx.beginPath();
+      ctx.arc(0, -60, 10, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#ef4444';
+      ctx.fillRect(g.dir > 0 ? 2 : -10, -63, 8, 4);
+      ctx.restore();
+    }
+
     this.player.render(ctx);
+
+    // Interactive prompt banner
+    if (this.activePrompt) {
+      const text =
+        this.activePrompt.id === 'keycard'
+          ? 'Press E to pick up Keycard'
+          : this.hasKey
+          ? 'Press E to unlock Exit Door'
+          : 'Exit Door locked — find the Keycard';
+      ctx.textAlign = 'center';
+      ctx.fillStyle = 'rgba(15, 19, 27, 0.88)';
+      ctx.fillRect(BASE_WIDTH / 2 - 150, 326, 300, 34);
+      ctx.strokeStyle = '#f59e0b';
+      ctx.lineWidth = 1.5;
+      ctx.strokeRect(BASE_WIDTH / 2 - 150, 326, 300, 34);
+      ctx.fillStyle = '#fef3c7';
+      ctx.font = '600 13px system-ui, sans-serif';
+      ctx.fillText(text, BASE_WIDTH / 2, 348);
+    }
 
     const level = ROOMS[this.state.currentRoom];
     ctx.textAlign = 'left';
@@ -659,7 +816,7 @@ export class GameEngine {
 
     ctx.fillStyle = '#f59e0b';
     ctx.font = '600 12px system-ui, sans-serif';
-    ctx.fillText(`LEVEL ${level.number}`, 34, 38);
+    ctx.fillText(`LEVEL ${level.number}${this.hasKey ? ' · KEYCARD ACQUIRED' : ''}`, 34, 38);
 
     ctx.fillStyle = '#eef1f6';
     ctx.font = '600 18px system-ui, sans-serif';
@@ -668,7 +825,7 @@ export class GameEngine {
     ctx.textAlign = 'center';
     ctx.fillStyle = 'rgba(203, 213, 225, 0.7)';
     ctx.font = '600 13px system-ui, sans-serif';
-    ctx.fillText('WASD / Arrow Keys to Move  ·  Hold SHIFT or C to Hide  ·  ESC to Pause', BASE_WIDTH / 2, BASE_HEIGHT - 20);
+    ctx.fillText('WASD / Arrows: Move  ·  SHIFT/C: Hide  ·  E: Interact  ·  ESC: Pause', BASE_WIDTH / 2, BASE_HEIGHT - 20);
   }
 
   drawOverlayCard(ctx, title, subtitle, accent = '#f59e0b') {
