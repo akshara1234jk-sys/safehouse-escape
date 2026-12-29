@@ -2,6 +2,7 @@ import { createInitialState, GAME_STATES } from './state.js';
 import { LEVELS, ROOMS } from './levels.js';
 import { Player } from './player.js';
 import { getPlayerBounds, rectsOverlap, resolveSolidCollisions } from './collision.js';
+import { buildBuildingMap } from './map.js';
 
 const BASE_WIDTH = 960;
 const BASE_HEIGHT = 540;
@@ -26,10 +27,11 @@ export class GameEngine {
     this.hoveredButtonId = null;
     this.dustMotes = this.createDustMotes(30);
     this.keys = new Set();
-    this.player = new Player(110, 445);
+    this.player = new Player(90, 360);
+    this.map = null;
     this.solids = [];
     this.interactables = [];
-    this.guard = null;
+    this.guards = [];
     this.activePrompt = null;
     this.hasKey = false;
 
@@ -128,36 +130,17 @@ export class GameEngine {
     this.lastReportedSecond = -1;
     this.hasKey = false;
     this.activePrompt = null;
-    this.player.reset(110, 445);
     this.setupRoomEntities();
+    this.player.reset(this.map.spawn.x, this.map.spawn.y);
     this.onTimerChange(0);
     this.setState(GAME_STATES.PLAYING);
   }
 
   setupRoomEntities() {
-    // Solid walls and floor obstacles (AABBs)
-    this.solids = [
-      { id: 'crate-left', label: 'Crate', x: 300, y: 405, w: 66, h: 42 },
-      { id: 'desk-mid', label: 'Desk', x: 510, y: 452, w: 96, h: 36 },
-    ];
-
-    // Interactive objects (AABBs)
-    this.interactables = [
-      { id: 'keycard', label: 'Keycard', x: 542, y: 420, w: 30, h: 20, collected: false },
-      { id: 'exit-door', label: 'Exit Door', x: 720, y: 374, w: 120, h: 26 },
-    ];
-
-    // Patrolling guard (AABB)
-    this.guard = {
-      x: 430,
-      y: 416,
-      w: 32,
-      h: 22,
-      minX: 385,
-      maxX: 690,
-      speed: 88,
-      dir: 1,
-    };
+    this.map = buildBuildingMap(this.state.currentRoom);
+    this.solids = [...this.map.walls, ...this.map.furniture];
+    this.interactables = this.map.interactables;
+    this.guards = this.map.guards;
   }
 
   buildButtonsForState(phase) {
@@ -448,33 +431,38 @@ export class GameEngine {
 
     if (this.state.phase === GAME_STATES.PLAYING) {
       this.player.update(dt, this.keys, {
-        minX: 48,
-        maxX: BASE_WIDTH - 48,
-        minY: 388,
-        maxY: 498,
+        minX: 32,
+        maxX: BASE_WIDTH - 32,
+        minY: 36,
+        maxY: BASE_HEIGHT - 28,
       });
 
-      // Resolve solid wall & obstacle collisions
+      // Resolve solid wall & furniture collisions
       resolveSolidCollisions(this.player, this.solids);
-
-      // Update patrolling guard
-      if (this.guard) {
-        this.guard.x += this.guard.dir * this.guard.speed * dt;
-        if (this.guard.x <= this.guard.minX) {
-          this.guard.x = this.guard.minX;
-          this.guard.dir = 1;
-        } else if (this.guard.x + this.guard.w >= this.guard.maxX) {
-          this.guard.x = this.guard.maxX - this.guard.w;
-          this.guard.dir = -1;
-        }
-      }
 
       const playerBox = getPlayerBounds(this.player);
 
-      // Guard collision (triggers game over if player is not hiding)
-      if (this.guard && !this.player.isHiding && rectsOverlap(playerBox, this.guard)) {
-        this.setState(GAME_STATES.GAME_OVER);
-        return;
+      // Standing inside a hiding zone automatically conceals the player
+      if (this.map && this.map.hidingZones.some((z) => rectsOverlap(playerBox, z))) {
+        this.player.isHiding = true;
+        this.player.state = 'hiding';
+      }
+
+      // Update patrolling guards
+      for (const g of this.guards) {
+        g.x += g.dir * g.speed * dt;
+        if (g.x <= g.minX) {
+          g.x = g.minX;
+          g.dir = 1;
+        } else if (g.x + g.w >= g.maxX) {
+          g.x = g.maxX - g.w;
+          g.dir = -1;
+        }
+
+        if (!this.player.isHiding && rectsOverlap(playerBox, g)) {
+          this.setState(GAME_STATES.GAME_OVER);
+          return;
+        }
       }
 
       // Interactive object collision check
@@ -736,96 +724,183 @@ export class GameEngine {
   }
 
   drawPlayingScreen(ctx) {
-    // Draw obstacles (solid AABBs)
-    for (const s of this.solids) {
-      ctx.fillStyle = s.id === 'crate-left' ? '#3b2f26' : '#2a3342';
-      ctx.fillRect(s.x, s.y - 18, s.w, s.h + 18);
-      ctx.strokeStyle = '#181c24';
-      ctx.lineWidth = 2;
-      ctx.strokeRect(s.x, s.y - 18, s.w, s.h + 18);
+    if (!this.map) return;
+
+    // 1. Rooms & corridor floors
+    for (const r of this.map.rooms) {
+      ctx.fillStyle = r.color;
+      ctx.fillRect(r.x, r.y, r.w, r.h);
+
+      // Subtle floor tile grid
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.025)';
+      ctx.lineWidth = 1;
+      for (let x = r.x; x < r.x + r.w; x += 36) {
+        ctx.beginPath();
+        ctx.moveTo(x, r.y);
+        ctx.lineTo(x, r.y + r.h);
+        ctx.stroke();
+      }
+      for (let y = r.y; y < r.y + r.h; y += 36) {
+        ctx.beginPath();
+        ctx.moveTo(r.x, y);
+        ctx.lineTo(r.x + r.w, y);
+        ctx.stroke();
+      }
+
+      // Room label
+      ctx.textAlign = 'left';
+      ctx.fillStyle = 'rgba(148, 163, 184, 0.28)';
+      ctx.font = '700 10px system-ui, sans-serif';
+      ctx.fillText(r.name, r.x + 12, r.y + 20);
     }
 
-    // Draw interactive keycard
+    // 2. Escape route floor chevrons (highlighted once keycard is acquired)
+    const routeAlpha = this.hasKey ? 0.55 + Math.sin(this.elapsedTime * 5) * 0.25 : 0.14;
+    ctx.strokeStyle = this.hasKey ? `rgba(34, 197, 94, ${routeAlpha})` : `rgba(148, 163, 184, ${routeAlpha})`;
+    ctx.lineWidth = 3;
+    for (let x = 700; x <= 870; x += 36) {
+      ctx.beginPath();
+      ctx.moveTo(x - 6, 245);
+      ctx.lineTo(x + 4, 255);
+      ctx.lineTo(x - 6, 265);
+      ctx.stroke();
+    }
+
+    // 3. Hiding zones (shadowed alcoves)
+    for (const z of this.map.hidingZones) {
+      ctx.fillStyle = 'rgba(9, 13, 22, 0.72)';
+      ctx.fillRect(z.x, z.y, z.w, z.h);
+      ctx.strokeStyle = 'rgba(56, 189, 248, 0.38)';
+      ctx.lineWidth = 1.5;
+      ctx.setLineDash([5, 4]);
+      ctx.strokeRect(z.x, z.y, z.w, z.h);
+      ctx.setLineDash([]);
+    }
+
+    // 4. Walls
+    for (const w of this.map.walls) {
+      ctx.fillStyle = '#0f141c';
+      ctx.fillRect(w.x, w.y, w.w, w.h);
+      ctx.strokeStyle = '#2d3748';
+      ctx.lineWidth = 1.5;
+      ctx.strokeRect(w.x, w.y, w.w, w.h);
+    }
+
+    // 5. Furniture & props
+    for (const f of this.map.furniture) {
+      const colors = {
+        desk: '#3a2d23',
+        crate: '#4a3728',
+        server: '#1f2937',
+        cabinet: '#2c3545',
+        sofa: '#2b2438',
+        table: '#3f3227',
+      };
+      ctx.fillStyle = colors[f.kind] || '#2a3342';
+      ctx.fillRect(f.x, f.y, f.w, f.h);
+      ctx.strokeStyle = '#11161f';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(f.x, f.y, f.w, f.h);
+      if (f.kind === 'server') {
+        ctx.fillStyle = '#38bdf8';
+        ctx.fillRect(f.x + 8, f.y + 8, 6, 4);
+        ctx.fillStyle = '#22c55e';
+        ctx.fillRect(f.x + 18, f.y + 8, 6, 4);
+      }
+    }
+
+    // 6. Interactive Keycard & Exit Door
     for (const obj of this.interactables) {
       if (obj.id === 'keycard' && !obj.collected) {
         const pulse = 0.7 + Math.sin(this.elapsedTime * 5) * 0.3;
         ctx.fillStyle = `rgba(245, 158, 11, ${pulse})`;
-        ctx.fillRect(obj.x + 6, obj.y + 4, 18, 11);
+        ctx.fillRect(obj.x + 5, obj.y + 4, 20, 12);
         ctx.strokeStyle = '#fef3c7';
-        ctx.lineWidth = 1;
-        ctx.strokeRect(obj.x + 6, obj.y + 4, 18, 11);
+        ctx.lineWidth = 1.5;
+        ctx.strokeRect(obj.x + 5, obj.y + 4, 20, 12);
+      } else if (obj.id === 'exit-door') {
+        ctx.fillStyle = this.hasKey ? 'rgba(34, 197, 94, 0.35)' : 'rgba(239, 68, 68, 0.28)';
+        ctx.fillRect(obj.x, obj.y, obj.w, obj.h);
+        ctx.strokeStyle = this.hasKey ? '#22c55e' : '#ef4444';
+        ctx.lineWidth = 2.5;
+        ctx.strokeRect(obj.x, obj.y, obj.w, obj.h);
+        ctx.textAlign = 'center';
+        ctx.fillStyle = this.hasKey ? '#86efac' : '#fca5a5';
+        ctx.font = '700 9px system-ui, sans-serif';
+        ctx.fillText('EXIT', obj.x + obj.w / 2, obj.y + obj.h / 2 + 3);
       }
     }
 
-    // Draw patrolling guard
-    if (this.guard) {
-      const g = this.guard;
+    // 7. Patrolling guards
+    for (const g of this.guards) {
       const gx = g.x + g.w / 2;
-      const gy = g.y + g.h;
+      const gy = g.y + g.h / 2;
       ctx.save();
       ctx.translate(gx, gy);
       // Guard shadow
       ctx.fillStyle = 'rgba(0, 0, 0, 0.45)';
       ctx.beginPath();
-      ctx.ellipse(0, 0, 18, 6, 0, 0, Math.PI * 2);
+      ctx.ellipse(0, 6, 15, 6, 0, 0, Math.PI * 2);
       ctx.fill();
-      // Guard body
+      // Subtle guard vision cone
+      ctx.fillStyle = 'rgba(239, 68, 68, 0.14)';
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.lineTo(g.dir * 86, -26);
+      ctx.lineTo(g.dir * 86, 26);
+      ctx.closePath();
+      ctx.fill();
+      // Guard body (top-down shoulders + helmet)
       ctx.fillStyle = '#7f1d1d';
-      ctx.fillRect(-11, -50, 22, 34);
-      ctx.fillStyle = '#1e293b';
-      ctx.fillRect(-10, -18, 8, 16);
-      ctx.fillRect(2, -18, 8, 16);
-      // Guard head & visor
+      ctx.beginPath();
+      ctx.roundRect(-12, -10, 24, 20, 6);
+      ctx.fill();
       ctx.fillStyle = '#111827';
       ctx.beginPath();
-      ctx.arc(0, -60, 10, 0, Math.PI * 2);
+      ctx.arc(0, 0, 8, 0, Math.PI * 2);
       ctx.fill();
       ctx.fillStyle = '#ef4444';
-      ctx.fillRect(g.dir > 0 ? 2 : -10, -63, 8, 4);
+      ctx.fillRect(g.dir > 0 ? 3 : -7, -2, 4, 4);
       ctx.restore();
     }
 
+    // 8. Player
     this.player.render(ctx);
 
-    // Interactive prompt banner
+    // 9. Interactive prompt banner
     if (this.activePrompt) {
       const text =
         this.activePrompt.id === 'keycard'
           ? 'Press E to pick up Keycard'
           : this.hasKey
           ? 'Press E to unlock Exit Door'
-          : 'Exit Door locked — find the Keycard';
+          : 'Exit Door locked — find the Keycard in Security Office';
       ctx.textAlign = 'center';
-      ctx.fillStyle = 'rgba(15, 19, 27, 0.88)';
-      ctx.fillRect(BASE_WIDTH / 2 - 150, 326, 300, 34);
-      ctx.strokeStyle = '#f59e0b';
+      ctx.fillStyle = 'rgba(15, 19, 27, 0.92)';
+      ctx.fillRect(BASE_WIDTH / 2 - 190, 482, 380, 32);
+      ctx.strokeStyle = this.hasKey && this.activePrompt.id === 'exit-door' ? '#22c55e' : '#f59e0b';
       ctx.lineWidth = 1.5;
-      ctx.strokeRect(BASE_WIDTH / 2 - 150, 326, 300, 34);
+      ctx.strokeRect(BASE_WIDTH / 2 - 190, 482, 380, 32);
       ctx.fillStyle = '#fef3c7';
       ctx.font = '600 13px system-ui, sans-serif';
-      ctx.fillText(text, BASE_WIDTH / 2, 348);
+      ctx.fillText(text, BASE_WIDTH / 2, 502);
     }
 
     const level = ROOMS[this.state.currentRoom];
     ctx.textAlign = 'left';
-    ctx.fillStyle = 'rgba(15, 19, 27, 0.76)';
-    ctx.fillRect(20, 18, 280, 56);
+    ctx.fillStyle = 'rgba(15, 19, 27, 0.8)';
+    ctx.fillRect(24, 24, 236, 46);
     ctx.strokeStyle = '#2a3240';
     ctx.lineWidth = 1;
-    ctx.strokeRect(20, 18, 280, 56);
+    ctx.strokeRect(24, 24, 236, 46);
 
     ctx.fillStyle = '#f59e0b';
-    ctx.font = '600 12px system-ui, sans-serif';
-    ctx.fillText(`LEVEL ${level.number}${this.hasKey ? ' · KEYCARD ACQUIRED' : ''}`, 34, 38);
+    ctx.font = '700 10px system-ui, sans-serif';
+    ctx.fillText(`LEVEL ${level.number}${this.hasKey ? ' · KEYCARD ACQUIRED' : ' · FIND KEYCARD'}`, 34, 41);
 
     ctx.fillStyle = '#eef1f6';
-    ctx.font = '600 18px system-ui, sans-serif';
-    ctx.fillText(level.name, 34, 61);
-
-    ctx.textAlign = 'center';
-    ctx.fillStyle = 'rgba(203, 213, 225, 0.7)';
-    ctx.font = '600 13px system-ui, sans-serif';
-    ctx.fillText('WASD / Arrows: Move  ·  SHIFT/C: Hide  ·  E: Interact  ·  ESC: Pause', BASE_WIDTH / 2, BASE_HEIGHT - 20);
+    ctx.font = '600 15px system-ui, sans-serif';
+    ctx.fillText(level.name, 34, 59);
   }
 
   drawOverlayCard(ctx, title, subtitle, accent = '#f59e0b') {
