@@ -127,6 +127,8 @@ export class GameEngine {
     this.state.timeLimitSeconds = level.timeLimitSeconds;
     this.state.timerSeconds = 0;
     this.state.inventory = [];
+    this.state.score = 0;
+    this.state.detectionStatus = 'UNSEEN';
     this.lastReportedSecond = -1;
     this.hasKey = false;
     this.activePrompt = null;
@@ -390,9 +392,12 @@ export class GameEngine {
       this.activePrompt.collected = true;
       this.hasKey = true;
       this.state.inventory.push('Keycard');
+      this.state.score += 250;
       this.playUiClick();
     } else if (this.activePrompt.id === 'exit-door') {
       if (this.hasKey) {
+        const remaining = Math.max(0, Math.floor(this.state.timeLimitSeconds - this.state.timerSeconds));
+        this.state.score += 500 + remaining * 2;
         this.playUiClick();
         this.setState(GAME_STATES.VICTORY);
       }
@@ -448,7 +453,8 @@ export class GameEngine {
         this.player.state = 'hiding';
       }
 
-      // Update patrolling guards
+      // Update patrolling guards & detection status
+      let nearGuard = false;
       for (const g of this.guards) {
         g.x += g.dir * g.speed * dt;
         if (g.x <= g.minX) {
@@ -459,10 +465,27 @@ export class GameEngine {
           g.dir = -1;
         }
 
+        const gx = g.x + g.w / 2;
+        const gy = g.y + g.h / 2;
+        const dist = Math.hypot(this.player.x - gx, this.player.y - gy);
+        const inFront = g.dir > 0 ? this.player.x >= gx - 10 : this.player.x <= gx + 10;
+        if (dist < 110 && inFront) {
+          nearGuard = true;
+        }
+
         if (!this.player.isHiding && rectsOverlap(playerBox, g)) {
+          this.state.detectionStatus = 'DETECTED';
           this.setState(GAME_STATES.GAME_OVER);
           return;
         }
+      }
+
+      if (this.player.isHiding) {
+        this.state.detectionStatus = 'HIDDEN';
+      } else if (nearGuard) {
+        this.state.detectionStatus = 'ALERT';
+      } else {
+        this.state.detectionStatus = 'UNSEEN';
       }
 
       // Interactive object collision check
@@ -476,10 +499,10 @@ export class GameEngine {
       }
 
       this.state.timerSeconds += dt;
-      const wholeSeconds = Math.floor(this.state.timerSeconds);
-      if (wholeSeconds !== this.lastReportedSecond) {
-        this.lastReportedSecond = wholeSeconds;
-        this.onTimerChange(wholeSeconds);
+      const remaining = Math.max(0, Math.ceil(this.state.timeLimitSeconds - this.state.timerSeconds));
+      if (remaining !== this.lastReportedSecond) {
+        this.lastReportedSecond = remaining;
+        this.onTimerChange(remaining);
       }
 
       if (this.state.timerSeconds >= this.state.timeLimitSeconds) {
@@ -886,21 +909,71 @@ export class GameEngine {
       ctx.fillText(text, BASE_WIDTH / 2, 502);
     }
 
+    // 10. Gameplay HUD Bar (top)
     const level = ROOMS[this.state.currentRoom];
-    ctx.textAlign = 'left';
-    ctx.fillStyle = 'rgba(15, 19, 27, 0.8)';
-    ctx.fillRect(24, 24, 236, 46);
+    const remainingSec = Math.max(0, Math.ceil(this.state.timeLimitSeconds - this.state.timerSeconds));
+    const timerColor = remainingSec <= 30 ? '#ef4444' : remainingSec <= 60 ? '#f59e0b' : '#e2e8f0';
+    const statusColors = {
+      UNSEEN: '#22c55e',
+      HIDDEN: '#38bdf8',
+      ALERT: '#f59e0b',
+      DETECTED: '#ef4444',
+    };
+    const detColor = statusColors[this.state.detectionStatus] || '#22c55e';
+    const objectiveText = this.hasKey
+      ? 'Reach Exit Door & Escape'
+      : 'Find Keycard in Security Office';
+
+    // Left HUD: Level & Score
+    ctx.fillStyle = 'rgba(11, 15, 23, 0.88)';
+    ctx.fillRect(20, 14, 240, 44);
     ctx.strokeStyle = '#2a3240';
     ctx.lineWidth = 1;
-    ctx.strokeRect(24, 24, 236, 46);
+    ctx.strokeRect(20, 14, 240, 44);
 
+    ctx.textAlign = 'left';
     ctx.fillStyle = '#f59e0b';
     ctx.font = '700 10px system-ui, sans-serif';
-    ctx.fillText(`LEVEL ${level.number}${this.hasKey ? ' · KEYCARD ACQUIRED' : ' · FIND KEYCARD'}`, 34, 41);
-
+    ctx.fillText(`LEVEL ${level.number} · ${level.name.toUpperCase()}`, 32, 30);
     ctx.fillStyle = '#eef1f6';
-    ctx.font = '600 15px system-ui, sans-serif';
-    ctx.fillText(level.name, 34, 59);
+    ctx.font = '700 14px system-ui, sans-serif';
+    ctx.fillText(`SCORE  ${String(this.state.score).padStart(4, '0')}`, 32, 49);
+
+    // Center HUD: Countdown Timer & Detection Status
+    ctx.fillStyle = 'rgba(11, 15, 23, 0.88)';
+    ctx.fillRect(BASE_WIDTH / 2 - 155, 14, 310, 44);
+    ctx.strokeStyle = detColor;
+    ctx.lineWidth = 1.25;
+    ctx.strokeRect(BASE_WIDTH / 2 - 155, 14, 310, 44);
+
+    ctx.textAlign = 'center';
+    ctx.fillStyle = '#94a3b8';
+    ctx.font = '700 9px system-ui, sans-serif';
+    ctx.fillText('TIME LEFT', BASE_WIDTH / 2 - 75, 29);
+    ctx.fillStyle = timerColor;
+    ctx.font = '700 16px system-ui, sans-serif';
+    ctx.fillText(this.formatTime(remainingSec), BASE_WIDTH / 2 - 75, 49);
+
+    ctx.fillStyle = 'rgba(148, 163, 184, 0.25)';
+    ctx.fillRect(BASE_WIDTH / 2, 22, 1, 28);
+
+    ctx.fillStyle = '#94a3b8';
+    ctx.font = '700 9px system-ui, sans-serif';
+    ctx.fillText('STATUS', BASE_WIDTH / 2 + 78, 29);
+    ctx.fillStyle = detColor;
+    ctx.font = '700 14px system-ui, sans-serif';
+    ctx.fillText(this.state.detectionStatus, BASE_WIDTH / 2 + 78, 49);
+
+    // Bottom-left HUD: Escape Objective
+    ctx.fillStyle = 'rgba(11, 15, 23, 0.86)';
+    ctx.fillRect(20, BASE_HEIGHT - 46, 330, 30);
+    ctx.strokeStyle = this.hasKey ? '#22c55e' : '#f59e0b';
+    ctx.lineWidth = 1;
+    ctx.strokeRect(20, BASE_HEIGHT - 46, 330, 30);
+    ctx.textAlign = 'left';
+    ctx.fillStyle = this.hasKey ? '#86efac' : '#fde68a';
+    ctx.font = '700 11px system-ui, sans-serif';
+    ctx.fillText(`OBJECTIVE: ${objectiveText}`, 32, BASE_HEIGHT - 27);
   }
 
   drawOverlayCard(ctx, title, subtitle, accent = '#f59e0b') {

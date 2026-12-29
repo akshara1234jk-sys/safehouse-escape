@@ -16,6 +16,8 @@ export function createInitialState() {
     inventory: [],
     timerSeconds: 0,
     timeLimitSeconds: 180,
+    score: 0,
+    detectionStatus: 'UNSEEN', // 'UNSEEN' | 'HIDDEN' | 'ALERT'
     soundEnabled: true,
   };
 }
