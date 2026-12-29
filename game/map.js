@@ -342,6 +342,124 @@ export function buildBuildingMap(levelId = 'living-room') {
     };
   }
 
+  // Level 4: Rooftop Extraction — finale combining guards, cameras, switch, locked gate & exit.
+  if (levelId === 'rooftop') {
+    const rooms = [
+      { name: 'STAIRWELL', x: 18, y: 18, w: 180, h: 504, color: '#1a202c' },
+      { name: 'ROOF DECK', x: 198, y: 18, w: 542, h: 504, color: '#151b24' },
+      { name: 'HELIPAD', x: 754, y: 18, w: 188, h: 504, color: '#142021' },
+    ];
+
+    const walls = [
+      { id: 'wall-top', x: 0, y: 0, w: 960, h: wallT },
+      { id: 'wall-bottom', x: 0, y: 540 - wallT, w: 960, h: wallT },
+      { id: 'wall-left', x: 0, y: 0, w: wallT, h: 540 },
+      { id: 'wall-right', x: 960 - wallT, y: 0, w: wallT, h: 540 },
+
+      // Stairwell divider (two doorways: y=110..180 and y=350..420)
+      { id: 'l4-st-1', x: 198, y: 18, w: 14, h: 92 },
+      { id: 'l4-st-2', x: 198, y: 180, w: 14, h: 170 },
+      { id: 'l4-st-3', x: 198, y: 420, w: 14, h: 102 },
+
+      // Helipad divider (locked gate y=224..312)
+      { id: 'l4-hp-1', x: 740, y: 18, w: 14, h: 206 },
+      { id: 'l4-hp-2', x: 740, y: 312, w: 14, h: 210 },
+    ];
+
+    const lockedDoors = [
+      { id: 'security-gate', label: 'Helipad Gate', x: 740, y: 224, w: 14, h: 88, open: false },
+    ];
+
+    const furniture = [
+      { id: 'l4-vent-1', kind: 'server', x: 340, y: 120, w: 72, h: 48 },
+      { id: 'l4-vent-2', kind: 'server', x: 340, y: 370, w: 72, h: 48 },
+      { id: 'l4-crate-1', kind: 'crate', x: 540, y: 236, w: 68, h: 56 },
+    ];
+
+    const hidingZones = [
+      { id: 'l4-hide-1', label: 'SHADOW ALCOVE', x: 242, y: 452, w: 62, h: 56 },
+      { id: 'l4-hide-2', label: 'DARK RECESS', x: 458, y: 34, w: 62, h: 56 },
+      { id: 'l4-hide-3', label: 'SHADOW CORNER', x: 660, y: 452, w: 60, h: 56 },
+    ];
+
+    const interactables = [
+      { id: 'keycard', label: 'Keycard', x: 86, y: 256, w: 30, h: 20, collected: false },
+      { id: 'switch-cam', label: 'Camera Override Switch', x: 252, y: 44, w: 34, h: 24, activated: false },
+      { id: 'switch-gate', label: 'Helipad Gate Switch', x: 560, y: 458, w: 34, h: 24, activated: false },
+      { id: 'exit-door', label: 'Exit Door', x: 904, y: 224, w: 38, h: 84 },
+    ];
+
+    const cameras = [
+      {
+        id: 'l4-cam-1',
+        x: 470,
+        y: 26,
+        minAngle: Math.PI * 0.25,
+        maxAngle: Math.PI * 0.75,
+        angle: Math.PI * 0.5,
+        sweepSpeed: 0.9,
+        range: 170,
+        halfFov: 0.28,
+        active: true,
+        suspicion: 0,
+      },
+      {
+        id: 'l4-cam-2',
+        x: 610,
+        y: 514,
+        minAngle: -Math.PI * 0.75,
+        maxAngle: -Math.PI * 0.25,
+        angle: -Math.PI * 0.5,
+        sweepSpeed: 0.95,
+        range: 170,
+        halfFov: 0.28,
+        active: true,
+        suspicion: 0,
+      },
+    ];
+
+    const guards = [
+      {
+        x: 270,
+        y: 226,
+        w: 30,
+        h: 22,
+        waypoints: [
+          { x: 270, y: 226 },
+          { x: 486, y: 226 },
+        ],
+        speed: 105,
+        dir: 1,
+        turnDelay: 0.45,
+      },
+      {
+        x: 668,
+        y: 110,
+        w: 30,
+        h: 22,
+        waypoints: [
+          { x: 668, y: 96 },
+          { x: 668, y: 416 },
+        ],
+        speed: 110,
+        dir: 1,
+        turnDelay: 0.45,
+      },
+    ];
+
+    return {
+      rooms,
+      walls,
+      lockedDoors,
+      furniture,
+      hidingZones,
+      interactables,
+      cameras,
+      guards,
+      spawn: { x: 100, y: 390 },
+    };
+  }
+
   // Room floor zones (for subtle floor coloring & labels)
   const rooms = [
     { name: 'ENTRY HALL', x: 18, y: 270, w: 230, h: 252, color: '#1b2029' },

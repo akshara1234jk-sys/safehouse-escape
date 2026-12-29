@@ -20,6 +20,13 @@ export const LEVELS = [
     description: 'Cold concrete and heavy steel. Find the final exit code.',
     timeLimitSeconds: 300,
   },
+  {
+    id: 'rooftop',
+    number: 4,
+    name: 'Rooftop Exit',
+    description: 'Final extraction. Bypass the rooftop cameras and guards to escape.',
+    timeLimitSeconds: 300,
+  },
 ];
 
 export const ROOMS = Object.fromEntries(
