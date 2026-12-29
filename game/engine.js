@@ -33,6 +33,8 @@ export class GameEngine {
     this.solids = [];
     this.interactables = [];
     this.guards = [];
+    this.cameras = [];
+    this.lockedDoors = [];
     this.activePrompt = null;
     this.hasKey = false;
 
@@ -141,7 +143,9 @@ export class GameEngine {
 
   setupRoomEntities() {
     this.map = buildBuildingMap(this.state.currentRoom);
-    this.solids = [...this.map.walls, ...this.map.furniture];
+    this.lockedDoors = this.map.lockedDoors || [];
+    this.cameras = this.map.cameras || [];
+    this.solids = [...this.map.walls, ...this.map.furniture, ...this.lockedDoors.filter((d) => !d.open)];
     this.interactables = this.map.interactables;
     this.guards = this.map.guards;
   }
@@ -395,6 +399,22 @@ export class GameEngine {
       this.state.inventory.push('Keycard');
       this.state.score += 250;
       this.playUiClick();
+    } else if (this.activePrompt.id === 'switch-cam' && !this.activePrompt.activated) {
+      this.activePrompt.activated = true;
+      for (const cam of this.cameras) {
+        cam.active = false;
+        cam.suspicion = 0;
+      }
+      this.state.score += 150;
+      this.playUiClick();
+    } else if (this.activePrompt.id === 'switch-gate' && !this.activePrompt.activated) {
+      this.activePrompt.activated = true;
+      for (const door of this.lockedDoors) {
+        door.open = true;
+      }
+      this.solids = [...this.map.walls, ...this.map.furniture];
+      this.state.score += 150;
+      this.playUiClick();
     } else if (this.activePrompt.id === 'exit-door') {
       if (this.hasKey) {
         const remaining = Math.max(0, Math.floor(this.state.timeLimitSeconds - this.state.timerSeconds));
@@ -474,6 +494,40 @@ export class GameEngine {
         if (g.suspicion > maxSuspicion) maxSuspicion = g.suspicion;
 
         if (g.suspicion >= 1 || (!this.player.isHiding && rectsOverlap(playerBox, g))) {
+          this.state.detectionStatus = 'DETECTED';
+          this.setState(GAME_STATES.GAME_OVER);
+          return;
+        }
+      }
+
+      // Update rotating security cameras & detection zones
+      for (const cam of this.cameras) {
+        if (!cam.active) continue;
+        const mid = (cam.minAngle + cam.maxAngle) / 2;
+        const amp = (cam.maxAngle - cam.minAngle) / 2;
+        cam.angle = mid + Math.sin(this.elapsedTime * cam.sweepSpeed) * amp;
+
+        let sees = false;
+        if (!this.player.isHiding) {
+          const dx = this.player.x - cam.x;
+          const dy = this.player.y - cam.y;
+          const dist = Math.hypot(dx, dy);
+          if (dist <= cam.range) {
+            const ang = Math.atan2(dy, dx);
+            const diff = Math.abs(Math.atan2(Math.sin(ang - cam.angle), Math.cos(ang - cam.angle)));
+            if (diff <= cam.halfFov) {
+              sees = true;
+            }
+          }
+        }
+
+        cam.suspicion = sees
+          ? Math.min(1, cam.suspicion + dt * 1.35)
+          : Math.max(0, cam.suspicion - dt * 0.9);
+        if (cam.suspicion > 0.08) alertingGuards += 1;
+        if (cam.suspicion > maxSuspicion) maxSuspicion = cam.suspicion;
+
+        if (cam.suspicion >= 1) {
           this.state.detectionStatus = 'DETECTED';
           this.setState(GAME_STATES.GAME_OVER);
           return;
@@ -812,13 +866,22 @@ export class GameEngine {
       ctx.setLineDash([]);
     }
 
-    // 4. Walls
+    // 4. Walls & locked doors
     for (const w of this.map.walls) {
       ctx.fillStyle = '#0f141c';
       ctx.fillRect(w.x, w.y, w.w, w.h);
       ctx.strokeStyle = '#2d3748';
       ctx.lineWidth = 1.5;
       ctx.strokeRect(w.x, w.y, w.w, w.h);
+    }
+
+    for (const door of this.lockedDoors) {
+      if (door.open) continue;
+      ctx.fillStyle = 'rgba(239, 68, 68, 0.35)';
+      ctx.fillRect(door.x, door.y, door.w, door.h);
+      ctx.strokeStyle = '#ef4444';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(door.x, door.y, door.w, door.h);
     }
 
     // 5. Furniture & props
@@ -844,7 +907,7 @@ export class GameEngine {
       }
     }
 
-    // 6. Interactive Keycard & Exit Door
+    // 6. Interactive Keycard, Switches & Exit Door
     for (const obj of this.interactables) {
       if (obj.id === 'keycard' && !obj.collected) {
         const pulse = 0.7 + Math.sin(this.elapsedTime * 5) * 0.3;
@@ -853,6 +916,12 @@ export class GameEngine {
         ctx.strokeStyle = '#fef3c7';
         ctx.lineWidth = 1.5;
         ctx.strokeRect(obj.x + 5, obj.y + 4, 20, 12);
+      } else if (obj.id === 'switch-cam' || obj.id === 'switch-gate') {
+        ctx.fillStyle = obj.activated ? '#22c55e' : '#38bdf8';
+        ctx.fillRect(obj.x + 4, obj.y + 4, obj.w - 8, obj.h - 8);
+        ctx.strokeStyle = '#e2e8f0';
+        ctx.lineWidth = 1.5;
+        ctx.strokeRect(obj.x + 4, obj.y + 4, obj.w - 8, obj.h - 8);
       } else if (obj.id === 'exit-door') {
         ctx.fillStyle = this.hasKey ? 'rgba(34, 197, 94, 0.35)' : 'rgba(239, 68, 68, 0.28)';
         ctx.fillRect(obj.x, obj.y, obj.w, obj.h);
@@ -883,6 +952,33 @@ export class GameEngine {
       ctx.stroke();
     }
     ctx.setLineDash([]);
+
+    // 6.6 Rotating security cameras & moving vision cones
+    for (const cam of this.cameras) {
+      if (cam.active) {
+        const sus = cam.suspicion ?? 0;
+        ctx.fillStyle =
+          sus > 0.55
+            ? 'rgba(239, 68, 68, 0.32)'
+            : sus > 0.08
+            ? 'rgba(249, 115, 22, 0.24)'
+            : 'rgba(56, 189, 248, 0.16)';
+        ctx.beginPath();
+        ctx.moveTo(cam.x, cam.y);
+        ctx.arc(cam.x, cam.y, cam.range, cam.angle - cam.halfFov, cam.angle + cam.halfFov);
+        ctx.closePath();
+        ctx.fill();
+      }
+
+      ctx.fillStyle = cam.active ? '#1e293b' : '#111827';
+      ctx.beginPath();
+      ctx.arc(cam.x, cam.y, 9, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = cam.active ? (cam.suspicion > 0.08 ? '#ef4444' : '#38bdf8') : '#475569';
+      ctx.beginPath();
+      ctx.arc(cam.x, cam.y, 4, 0, Math.PI * 2);
+      ctx.fill();
+    }
 
     // 7. Patrolling guards
     for (const g of this.guards) {
@@ -948,6 +1044,14 @@ export class GameEngine {
       const text =
         this.activePrompt.id === 'keycard'
           ? 'Press E to pick up Keycard'
+          : this.activePrompt.id === 'switch-cam'
+          ? this.activePrompt.activated
+            ? 'Security Cameras disabled'
+            : 'Press E to disable Security Cameras'
+          : this.activePrompt.id === 'switch-gate'
+          ? this.activePrompt.activated
+            ? 'Security Gate unlocked'
+            : 'Press E to unlock Security Gate'
           : this.hasKey
           ? 'Press E to unlock Exit Door'
           : 'Exit Door locked — find the Keycard in Security Office';

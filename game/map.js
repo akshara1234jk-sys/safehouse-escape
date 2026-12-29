@@ -212,6 +212,136 @@ export function buildBuildingMap(levelId = 'living-room') {
     };
   }
 
+  // Level 3: The Basement — rotating security cameras, moving vision cones,
+  // locked security gate, and interactive switches.
+  if (levelId === 'basement') {
+    const rooms = [
+      { name: 'SECURITY OFFICE', x: 18, y: 18, w: 280, h: 234, color: '#1a222c' },
+      { name: 'ENTRY TUNNEL', x: 18, y: 266, w: 230, h: 256, color: '#1b2029' },
+      { name: 'VAULT CORRIDOR', x: 248, y: 18, w: 492, h: 504, color: '#161b23' },
+      { name: 'EXIT AIRLOCK', x: 754, y: 18, w: 188, h: 504, color: '#142021' },
+    ];
+
+    const walls = [
+      { id: 'wall-top', x: 0, y: 0, w: 960, h: wallT },
+      { id: 'wall-bottom', x: 0, y: 540 - wallT, w: 960, h: wallT },
+      { id: 'wall-left', x: 0, y: 0, w: wallT, h: 540 },
+      { id: 'wall-right', x: 960 - wallT, y: 0, w: wallT, h: 540 },
+
+      // Security Office / Entry Tunnel divider (doorway x=96..176)
+      { id: 'l3-sec-s1', x: 18, y: 252, w: 78, h: 14 },
+      { id: 'l3-sec-s2', x: 176, y: 252, w: 72, h: 14 },
+
+      // Security Office east wall (doorway y=86..160)
+      { id: 'l3-sec-e1', x: 298, y: 18, w: 14, h: 68 },
+      { id: 'l3-sec-e2', x: 298, y: 160, w: 14, h: 106 },
+
+      // Entry Tunnel east wall (doorway y=346..428)
+      { id: 'l3-ent-e1', x: 248, y: 266, w: 14, h: 80 },
+      { id: 'l3-ent-e2', x: 248, y: 428, w: 14, h: 94 },
+
+      // Exit Airlock west wall (locked gate fills y=220..308)
+      { id: 'l3-exit-w1', x: 740, y: 18, w: 14, h: 202 },
+      { id: 'l3-exit-w2', x: 740, y: 308, w: 14, h: 214 },
+    ];
+
+    const lockedDoors = [
+      { id: 'security-gate', label: 'Security Gate', x: 740, y: 220, w: 14, h: 88, open: false },
+    ];
+
+    const furniture = [
+      { id: 'l3-desk', kind: 'desk', x: 64, y: 66, w: 96, h: 40 },
+      { id: 'l3-server-1', kind: 'server', x: 212, y: 34, w: 62, h: 34 },
+      { id: 'l3-crate-1', kind: 'crate', x: 432, y: 148, w: 62, h: 52 },
+      { id: 'l3-crate-2', kind: 'crate', x: 432, y: 342, w: 62, h: 52 },
+      { id: 'l3-crate-3', kind: 'crate', x: 584, y: 236, w: 66, h: 56 },
+    ];
+
+    const hidingZones = [
+      { id: 'l3-hide-1', label: 'SHADOW ALCOVE', x: 180, y: 452, w: 56, h: 56 },
+      { id: 'l3-hide-2', label: 'DARK RECESS', x: 346, y: 452, w: 64, h: 56 },
+      { id: 'l3-hide-3', label: 'DARK RECESS', x: 522, y: 34, w: 64, h: 56 },
+      { id: 'l3-hide-4', label: 'SHADOW CORNER', x: 666, y: 452, w: 60, h: 56 },
+    ];
+
+    const interactables = [
+      { id: 'keycard', label: 'Keycard', x: 96, y: 118, w: 30, h: 20, collected: false },
+      { id: 'switch-cam', label: 'Camera Override Switch', x: 356, y: 56, w: 34, h: 24, activated: false },
+      { id: 'switch-gate', label: 'Gate Unlock Switch', x: 626, y: 458, w: 34, h: 24, activated: false },
+      { id: 'exit-door', label: 'Exit Door', x: 904, y: 224, w: 38, h: 80 },
+    ];
+
+    const cameras = [
+      {
+        id: 'cam-north',
+        x: 500,
+        y: 26,
+        minAngle: Math.PI * 0.25,
+        maxAngle: Math.PI * 0.75,
+        angle: Math.PI * 0.5,
+        sweepSpeed: 0.75,
+        range: 165,
+        halfFov: 0.28,
+        active: true,
+        suspicion: 0,
+      },
+      {
+        id: 'cam-south',
+        x: 556,
+        y: 514,
+        minAngle: -Math.PI * 0.75,
+        maxAngle: -Math.PI * 0.25,
+        angle: -Math.PI * 0.5,
+        sweepSpeed: 0.85,
+        range: 165,
+        halfFov: 0.28,
+        active: true,
+        suspicion: 0,
+      },
+    ];
+
+    const guards = [
+      {
+        x: 340,
+        y: 256,
+        w: 30,
+        h: 22,
+        waypoints: [
+          { x: 340, y: 256 },
+          { x: 520, y: 256 },
+        ],
+        speed: 96,
+        dir: 1,
+        turnDelay: 0.55,
+      },
+      {
+        x: 682,
+        y: 120,
+        w: 30,
+        h: 22,
+        waypoints: [
+          { x: 682, y: 96 },
+          { x: 682, y: 420 },
+        ],
+        speed: 102,
+        dir: 1,
+        turnDelay: 0.5,
+      },
+    ];
+
+    return {
+      rooms,
+      walls,
+      lockedDoors,
+      furniture,
+      hidingZones,
+      interactables,
+      cameras,
+      guards,
+      spawn: { x: 102, y: 368 },
+    };
+  }
+
   // Room floor zones (for subtle floor coloring & labels)
   const rooms = [
     { name: 'ENTRY HALL', x: 18, y: 270, w: 230, h: 252, color: '#1b2029' },
