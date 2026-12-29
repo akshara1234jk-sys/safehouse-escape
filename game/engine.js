@@ -1,5 +1,6 @@
 import { createInitialState, GAME_STATES } from './state.js';
 import { LEVELS, ROOMS } from './levels.js';
+import { Player } from './player.js';
 
 const BASE_WIDTH = 960;
 const BASE_HEIGHT = 540;
@@ -23,9 +24,12 @@ export class GameEngine {
     this.buttons = [];
     this.hoveredButtonId = null;
     this.dustMotes = this.createDustMotes(30);
+    this.keys = new Set();
+    this.player = new Player(220, 418);
 
     this.handleResize = this.handleResize.bind(this);
     this.handleKeyDown = this.handleKeyDown.bind(this);
+    this.handleKeyUp = this.handleKeyUp.bind(this);
     this.handlePointerMove = this.handlePointerMove.bind(this);
     this.handlePointerDown = this.handlePointerDown.bind(this);
     this.loop = this.loop.bind(this);
@@ -80,6 +84,7 @@ export class GameEngine {
     this.handleResize();
     window.addEventListener('resize', this.handleResize);
     window.addEventListener('keydown', this.handleKeyDown);
+    window.addEventListener('keyup', this.handleKeyUp);
     this.canvas.addEventListener('pointermove', this.handlePointerMove);
     this.canvas.addEventListener('pointerdown', this.handlePointerDown);
 
@@ -91,6 +96,7 @@ export class GameEngine {
     this.running = false;
     window.removeEventListener('resize', this.handleResize);
     window.removeEventListener('keydown', this.handleKeyDown);
+    window.removeEventListener('keyup', this.handleKeyUp);
     this.canvas.removeEventListener('pointermove', this.handlePointerMove);
     this.canvas.removeEventListener('pointerdown', this.handlePointerDown);
 
@@ -114,6 +120,7 @@ export class GameEngine {
     this.state.timerSeconds = 0;
     this.state.inventory = [];
     this.lastReportedSecond = -1;
+    this.player.reset(220, 418);
     this.onTimerChange(0);
     this.setState(GAME_STATES.PLAYING);
   }
@@ -327,7 +334,12 @@ export class GameEngine {
     }
   }
 
+  handleKeyUp(event) {
+    this.keys.delete(event.code);
+  }
+
   handleKeyDown(event) {
+    this.keys.add(event.code);
     if (event.key === 'Escape') {
       if (this.state.phase === GAME_STATES.PLAYING) {
         this.setState(GAME_STATES.PAUSED);
@@ -380,6 +392,7 @@ export class GameEngine {
     }
 
     if (this.state.phase === GAME_STATES.PLAYING) {
+      this.player.update(dt, this.keys, { minX: 48, maxX: BASE_WIDTH - 48 });
       this.state.timerSeconds += dt;
       const wholeSeconds = Math.floor(this.state.timerSeconds);
       if (wholeSeconds !== this.lastReportedSecond) {
@@ -629,6 +642,8 @@ export class GameEngine {
   }
 
   drawPlayingScreen(ctx) {
+    this.player.render(ctx);
+
     const level = ROOMS[this.state.currentRoom];
     ctx.textAlign = 'left';
     ctx.fillStyle = 'rgba(15, 19, 27, 0.76)';
@@ -644,6 +659,11 @@ export class GameEngine {
     ctx.fillStyle = '#eef1f6';
     ctx.font = '600 18px system-ui, sans-serif';
     ctx.fillText(level.name, 34, 61);
+
+    ctx.textAlign = 'center';
+    ctx.fillStyle = 'rgba(203, 213, 225, 0.7)';
+    ctx.font = '600 13px system-ui, sans-serif';
+    ctx.fillText('A/D or ←/→ to Move  ·  Hold SHIFT or C to Hide  ·  ESC to Pause', BASE_WIDTH / 2, BASE_HEIGHT - 20);
   }
 
   drawOverlayCard(ctx, title, subtitle, accent = '#f59e0b') {
