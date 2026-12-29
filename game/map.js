@@ -475,6 +475,154 @@ export function buildBuildingMap(levelId = 'living-room') {
     };
   }
 
+  // Level 5: Final Escape — combines guards, cameras, hiding spots, locked gate,
+  // interactive switches, timed lasers, moving hazard, and final safe extraction zone.
+  if (levelId === 'extraction') {
+    const rooms = [
+      { name: 'INFILTRATION BAY', x: 18, y: 18, w: 180, h: 504, color: '#1a202c' },
+      { name: 'CORE COMPOUND', x: 198, y: 18, w: 542, h: 504, color: '#151922' },
+      { name: 'FINAL SAFE ZONE', x: 754, y: 18, w: 188, h: 504, color: '#12241f' },
+    ];
+
+    const walls = [
+      { id: 'wall-top', x: 0, y: 0, w: 960, h: wallT },
+      { id: 'wall-bottom', x: 0, y: 540 - wallT, w: 960, h: wallT },
+      { id: 'wall-left', x: 0, y: 0, w: wallT, h: 540 },
+      { id: 'wall-right', x: 960 - wallT, y: 0, w: wallT, h: 540 },
+
+      // Infiltration Bay divider (doorways y=90..158 and y=370..438)
+      { id: 'l5-inf-1', x: 198, y: 18, w: 14, h: 72 },
+      { id: 'l5-inf-2', x: 198, y: 158, w: 14, h: 212 },
+      { id: 'l5-inf-3', x: 198, y: 438, w: 14, h: 84 },
+
+      // Final Safe Zone divider (locked gate y=224..312)
+      { id: 'l5-sz-1', x: 740, y: 18, w: 14, h: 206 },
+      { id: 'l5-sz-2', x: 740, y: 312, w: 14, h: 210 },
+    ];
+
+    const lockedDoors = [
+      { id: 'security-gate', label: 'Vault Gate', x: 740, y: 224, w: 14, h: 88, open: false },
+    ];
+
+    const furniture = [
+      { id: 'l5-desk', kind: 'desk', x: 60, y: 210, w: 84, h: 40 },
+      { id: 'l5-srv-1', kind: 'server', x: 320, y: 120, w: 62, h: 40 },
+      { id: 'l5-srv-2', kind: 'server', x: 320, y: 376, w: 62, h: 40 },
+      { id: 'l5-table', kind: 'table', x: 486, y: 236, w: 86, h: 56 },
+      { id: 'l5-crate', kind: 'crate', x: 618, y: 120, w: 54, h: 48 },
+    ];
+
+    const hidingZones = [
+      { id: 'l5-hide-1', label: 'SHADOW ALCOVE', x: 234, y: 454, w: 58, h: 54 },
+      { id: 'l5-hide-2', label: 'DARK RECESS', x: 416, y: 34, w: 60, h: 54 },
+      { id: 'l5-hide-3', label: 'SHADOW CORNER', x: 656, y: 454, w: 60, h: 54 },
+      { id: 'l5-hide-4', label: 'SAFE COVER', x: 416, y: 454, w: 60, h: 54 },
+    ];
+
+    const interactables = [
+      { id: 'keycard', label: 'Keycard', x: 88, y: 266, w: 30, h: 20, collected: false },
+      { id: 'switch-cam', label: 'Camera Override Switch', x: 242, y: 40, w: 34, h: 24, activated: false },
+      { id: 'switch-gate', label: 'Vault Gate Switch', x: 526, y: 458, w: 34, h: 24, activated: false },
+      { id: 'exit-door', label: 'Exit Door', x: 904, y: 224, w: 38, h: 88 },
+    ];
+
+    const cameras = [
+      {
+        id: 'l5-cam-1',
+        x: 452,
+        y: 26,
+        minAngle: Math.PI * 0.25,
+        maxAngle: Math.PI * 0.75,
+        angle: Math.PI * 0.5,
+        sweepSpeed: 0.95,
+        range: 170,
+        halfFov: 0.28,
+        active: true,
+        suspicion: 0,
+      },
+      {
+        id: 'l5-cam-2',
+        x: 590,
+        y: 514,
+        minAngle: -Math.PI * 0.75,
+        maxAngle: -Math.PI * 0.25,
+        angle: -Math.PI * 0.5,
+        sweepSpeed: 1.0,
+        range: 170,
+        halfFov: 0.28,
+        active: true,
+        suspicion: 0,
+      },
+    ];
+
+    const lasers = [
+      { id: 'l5-laser-1', x: 294, y: 18, w: 6, h: 170, cycle: 3.4, onDuration: 1.7, phase: 0 },
+      { id: 'l5-laser-2', x: 404, y: 188, w: 6, h: 164, cycle: 3.4, onDuration: 1.7, phase: 1.7 },
+    ];
+
+    const movingHazards = [
+      { id: 'l5-drone-1', x: 604, y: 180, w: 22, h: 22, minY: 185, maxY: 450, speed: 140, dir: 1 },
+    ];
+
+    const guards = [
+      {
+        x: 248,
+        y: 256,
+        w: 30,
+        h: 22,
+        waypoints: [
+          { x: 248, y: 256 },
+          { x: 446, y: 256 },
+        ],
+        speed: 100,
+        dir: 1,
+        turnDelay: 0.5,
+      },
+      {
+        x: 470,
+        y: 190,
+        w: 30,
+        h: 22,
+        waypoints: [
+          { x: 470, y: 190 },
+          { x: 584, y: 190 },
+          { x: 584, y: 318 },
+          { x: 470, y: 318 },
+        ],
+        speed: 96,
+        dir: 1,
+        turnDelay: 0.45,
+      },
+      {
+        x: 682,
+        y: 108,
+        w: 30,
+        h: 22,
+        waypoints: [
+          { x: 682, y: 90 },
+          { x: 682, y: 422 },
+        ],
+        speed: 112,
+        dir: 1,
+        turnDelay: 0.4,
+      },
+    ];
+
+    return {
+      rooms,
+      walls,
+      lockedDoors,
+      furniture,
+      hidingZones,
+      interactables,
+      cameras,
+      lasers,
+      movingHazards,
+      guards,
+      spawn: { x: 96, y: 400 },
+    };
+  }
+
   // Room floor zones (for subtle floor coloring & labels)
   const rooms = [
     { name: 'ENTRY HALL', x: 18, y: 270, w: 230, h: 252, color: '#1b2029' },

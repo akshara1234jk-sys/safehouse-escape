@@ -27,6 +27,13 @@ export const LEVELS = [
     description: 'Final extraction. Bypass the rooftop cameras and guards to escape.',
     timeLimitSeconds: 300,
   },
+  {
+    id: 'extraction',
+    number: 5,
+    name: 'Final Escape',
+    description: 'The ultimate stealth challenge. Outsmart guards, cameras, gates, and lasers.',
+    timeLimitSeconds: 360,
+  },
 ];
 
 export const ROOMS = Object.fromEntries(

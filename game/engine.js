@@ -219,9 +219,9 @@ export class GameEngine {
     }
 
     if (phase === GAME_STATES.LEVEL_SELECT) {
-      const cardW = 196;
+      const cardW = 156;
       const cardH = 140;
-      const gap = 20;
+      const gap = 16;
       const startX = cx - (cardW * LEVELS.length + gap * (LEVELS.length - 1)) / 2;
       const cards = LEVELS.map((level, i) => ({
         id: `level-${level.id}`,
@@ -1154,6 +1154,8 @@ export class GameEngine {
         ? 'Locked Study'
         : this.state.currentRoom === 'rooftop'
         ? 'Stairwell'
+        : this.state.currentRoom === 'extraction'
+        ? 'Infiltration Bay'
         : 'Security Office';
     const objectiveText = this.hasKey
       ? 'Reach Exit Door & Escape'
