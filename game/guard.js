@@ -64,3 +64,40 @@ export function updateGuardAI(guard, dt, solids) {
     guard.pauseTimer = 0.45;
   }
 }
+
+/**
+ * Checks whether a point (px, py) lies inside the guard's vision cone
+ * and is not occluded by any solid wall or obstacle.
+ */
+export function isPlayerInVisionCone(guard, player, solids) {
+  if (player.isHiding) return false;
+
+  const gx = guard.x + guard.w / 2;
+  const gy = guard.y + guard.h / 2;
+  const dx = player.x - gx;
+  const dy = player.y - gy;
+  const dist = Math.hypot(dx, dy);
+  const range = guard.visionRange ?? 145;
+
+  if (dist > range || dist < 1) return false;
+
+  // Must be in front of the guard within half-angle cone (~30 deg)
+  const facingX = guard.dir >= 0 ? 1 : -1;
+  const dot = (dx / dist) * facingX;
+  if (dot < 0.82) return false;
+
+  // Line-of-sight occlusion check against walls & furniture
+  const steps = Math.ceil(dist / 12);
+  for (let i = 1; i < steps; i++) {
+    const t = i / steps;
+    const sx = gx + dx * t;
+    const sy = gy + dy * t;
+    for (const s of solids) {
+      if (sx >= s.x && sx <= s.x + s.w && sy >= s.y && sy <= s.y + s.h) {
+        return false;
+      }
+    }
+  }
+
+  return true;
+}

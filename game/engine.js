@@ -3,7 +3,7 @@ import { LEVELS, ROOMS } from './levels.js';
 import { Player } from './player.js';
 import { getPlayerBounds, rectsOverlap, resolveSolidCollisions } from './collision.js';
 import { buildBuildingMap } from './map.js';
-import { updateGuardAI } from './guard.js';
+import { updateGuardAI, isPlayerInVisionCone } from './guard.js';
 
 const BASE_WIDTH = 960;
 const BASE_HEIGHT = 540;
@@ -454,20 +454,24 @@ export class GameEngine {
         this.player.state = 'hiding';
       }
 
-      // Update patrolling guards & detection status
-      let nearGuard = false;
+      // Update patrolling guards, vision cone detection & alert feedback
+      let maxSuspicion = 0;
       for (const g of this.guards) {
         updateGuardAI(g, dt, this.solids);
 
-        const gx = g.x + g.w / 2;
-        const gy = g.y + g.h / 2;
-        const dist = Math.hypot(this.player.x - gx, this.player.y - gy);
-        const inFront = g.dir > 0 ? this.player.x >= gx - 10 : this.player.x <= gx + 10;
-        if (dist < 110 && inFront) {
-          nearGuard = true;
+        if (g.suspicion === undefined) g.suspicion = 0;
+        const seesPlayer = isPlayerInVisionCone(g, this.player, this.solids);
+
+        if (seesPlayer) {
+          g.suspicion = Math.min(1, g.suspicion + dt * 1.4);
+          g.pauseTimer = Math.max(g.pauseTimer ?? 0, 0.12);
+        } else {
+          g.suspicion = Math.max(0, g.suspicion - dt * 0.9);
         }
 
-        if (!this.player.isHiding && rectsOverlap(playerBox, g)) {
+        if (g.suspicion > maxSuspicion) maxSuspicion = g.suspicion;
+
+        if (g.suspicion >= 1 || (!this.player.isHiding && rectsOverlap(playerBox, g))) {
           this.state.detectionStatus = 'DETECTED';
           this.setState(GAME_STATES.GAME_OVER);
           return;
@@ -476,7 +480,7 @@ export class GameEngine {
 
       if (this.player.isHiding) {
         this.state.detectionStatus = 'HIDDEN';
-      } else if (nearGuard) {
+      } else if (maxSuspicion > 0.08) {
         this.state.detectionStatus = 'ALERT';
       } else {
         this.state.detectionStatus = 'UNSEEN';
@@ -859,14 +863,24 @@ export class GameEngine {
       ctx.beginPath();
       ctx.ellipse(0, 6, 15, 6, 0, 0, Math.PI * 2);
       ctx.fill();
-      // Subtle guard vision cone
-      ctx.fillStyle = 'rgba(239, 68, 68, 0.14)';
+      // Vision cone (shifts from amber -> orange -> red as suspicion rises)
+      const sus = g.suspicion ?? 0;
+      const range = g.visionRange ?? 145;
+      const halfSpread = Math.tan(Math.acos(0.82)) * range;
+      const coneColor =
+        sus > 0.55
+          ? `rgba(239, 68, 68, ${0.22 + sus * 0.18})`
+          : sus > 0.08
+          ? `rgba(249, 115, 22, ${0.18 + sus * 0.15})`
+          : 'rgba(245, 158, 11, 0.14)';
+      ctx.fillStyle = coneColor;
       ctx.beginPath();
       ctx.moveTo(0, 0);
-      ctx.lineTo(g.dir * 86, -26);
-      ctx.lineTo(g.dir * 86, 26);
+      ctx.lineTo(g.dir * range, -halfSpread);
+      ctx.lineTo(g.dir * range, halfSpread);
       ctx.closePath();
       ctx.fill();
+
       // Guard body (top-down shoulders + helmet)
       ctx.fillStyle = '#7f1d1d';
       ctx.beginPath();
@@ -876,8 +890,21 @@ export class GameEngine {
       ctx.beginPath();
       ctx.arc(0, 0, 8, 0, Math.PI * 2);
       ctx.fill();
-      ctx.fillStyle = '#ef4444';
+      ctx.fillStyle = sus > 0.08 ? '#fef08a' : '#ef4444';
       ctx.fillRect(g.dir > 0 ? 3 : -7, -2, 4, 4);
+
+      // Alert feedback badge & suspicion bar above guard
+      if (sus > 0.05) {
+        ctx.textAlign = 'center';
+        ctx.fillStyle = sus > 0.55 ? '#ef4444' : '#f59e0b';
+        ctx.font = '800 16px system-ui, sans-serif';
+        ctx.fillText(sus > 0.55 ? '!' : '?', 0, -24);
+
+        ctx.fillStyle = 'rgba(15, 19, 27, 0.85)';
+        ctx.fillRect(-16, -20, 32, 4);
+        ctx.fillStyle = sus > 0.55 ? '#ef4444' : '#f59e0b';
+        ctx.fillRect(-16, -20, 32 * sus, 4);
+      }
       ctx.restore();
     }
 
