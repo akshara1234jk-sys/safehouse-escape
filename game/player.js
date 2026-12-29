@@ -1,18 +1,26 @@
 export class Player {
-  constructor(x = 220, y = 415) {
+  constructor(x = 220, y = 435) {
     this.x = x;
     this.y = y;
-    this.speed = 210;
+    this.vx = 0;
+    this.vy = 0;
+    this.maxSpeed = 230;
+    this.accel = 1600;
+    this.friction = 1400;
     this.facing = 1; // 1 = right, -1 = left
+    this.moveDir = 'right'; // 'left' | 'right' | 'up' | 'down'
     this.state = 'idle'; // 'idle' | 'walking' | 'hiding'
     this.animTime = 0;
     this.isHiding = false;
   }
 
-  reset(x = 220, y = 415) {
+  reset(x = 220, y = 435) {
     this.x = x;
     this.y = y;
+    this.vx = 0;
+    this.vy = 0;
     this.facing = 1;
+    this.moveDir = 'right';
     this.state = 'idle';
     this.animTime = 0;
     this.isHiding = false;
@@ -24,27 +32,75 @@ export class Player {
     const hidingHeld = keys.has('ShiftLeft') || keys.has('ShiftRight') || keys.has('KeyC');
     this.isHiding = hidingHeld;
 
-    let moveX = 0;
+    let inputX = 0;
+    let inputY = 0;
     if (!this.isHiding) {
-      if (keys.has('ArrowLeft') || keys.has('KeyA')) moveX -= 1;
-      if (keys.has('ArrowRight') || keys.has('KeyD')) moveX += 1;
+      if (keys.has('ArrowLeft') || keys.has('KeyA')) inputX -= 1;
+      if (keys.has('ArrowRight') || keys.has('KeyD')) inputX += 1;
+      if (keys.has('ArrowUp') || keys.has('KeyW')) inputY -= 1;
+      if (keys.has('ArrowDown') || keys.has('KeyS')) inputY += 1;
     }
 
+    // Normalize diagonal input
+    if (inputX !== 0 && inputY !== 0) {
+      const inv = 1 / Math.SQRT2;
+      inputX *= inv;
+      inputY *= inv;
+    }
+
+    // Smooth acceleration & friction
+    if (inputX !== 0 || inputY !== 0) {
+      const targetVx = inputX * this.maxSpeed;
+      const targetVy = inputY * this.maxSpeed * 0.72; // slight perspective scaling on floor depth
+      this.vx = this.approach(this.vx, targetVx, this.accel * dt);
+      this.vy = this.approach(this.vy, targetVy, this.accel * dt);
+
+      if (Math.abs(inputX) >= Math.abs(inputY)) {
+        this.facing = inputX > 0 ? 1 : -1;
+        this.moveDir = inputX > 0 ? 'right' : 'left';
+      } else {
+        this.moveDir = inputY > 0 ? 'down' : 'up';
+      }
+    } else {
+      this.vx = this.approach(this.vx, 0, this.friction * dt);
+      this.vy = this.approach(this.vy, 0, this.friction * dt);
+    }
+
+    this.x += this.vx * dt;
+    this.y += this.vy * dt;
+
+    // Movement boundaries clamped to the playable floor area
+    this.x = Math.max(bounds.minX, Math.min(bounds.maxX, this.x));
+    this.y = Math.max(bounds.minY, Math.min(bounds.maxY, this.y));
+
+    if (this.x === bounds.minX && this.vx < 0) this.vx = 0;
+    if (this.x === bounds.maxX && this.vx > 0) this.vx = 0;
+    if (this.y === bounds.minY && this.vy < 0) this.vy = 0;
+    if (this.y === bounds.maxY && this.vy > 0) this.vy = 0;
+
+    const speed = Math.hypot(this.vx, this.vy);
     if (this.isHiding) {
       this.state = 'hiding';
-    } else if (moveX !== 0) {
+    } else if (speed > 12) {
       this.state = 'walking';
-      this.facing = moveX;
-      this.x += moveX * this.speed * dt;
-      this.x = Math.max(bounds.minX, Math.min(bounds.maxX, this.x));
     } else {
       this.state = 'idle';
     }
   }
 
+  approach(current, target, maxDelta) {
+    if (current < target) return Math.min(current + maxDelta, target);
+    if (current > target) return Math.max(current - maxDelta, target);
+    return target;
+  }
+
   render(ctx) {
     ctx.save();
     ctx.translate(this.x, this.y);
+
+    // Subtle depth scaling based on vertical floor position
+    const depthScale = 0.9 + ((this.y - 385) / (500 - 385)) * 0.22;
+    ctx.scale(depthScale, depthScale);
 
     // Ground shadow
     const shadowW = this.state === 'hiding' ? 30 : 22;
@@ -69,17 +125,19 @@ export class Player {
     const t = this.animTime;
     const isWalking = this.state === 'walking';
     const isHiding = this.state === 'hiding';
+    const isFacingUp = this.moveDir === 'up' && isWalking;
+    const speedRatio = isWalking ? Math.min(1, Math.hypot(this.vx, this.vy) / this.maxSpeed) : 0;
 
     const bob = isWalking
-      ? Math.abs(Math.sin(t * 10)) * 3.5
+      ? Math.abs(Math.sin(t * 10.5)) * 3.5 * speedRatio
       : isHiding
       ? Math.sin(t * 2.5) * 1.2
       : Math.sin(t * 2.8) * 1.8;
 
     const crouchOffset = isHiding ? 18 : 0;
-    const legSwing = isWalking ? Math.sin(t * 10) * 10 : 0;
-    const armSwing = isWalking ? -Math.sin(t * 10) * 9 : 0;
-    const scarfWave = Math.sin(t * (isWalking ? 11 : 3)) * (isWalking ? 6 : 2.5);
+    const legSwing = isWalking ? Math.sin(t * 10.5) * 10 * speedRatio : 0;
+    const armSwing = isWalking ? -Math.sin(t * 10.5) * 9 * speedRatio : 0;
+    const scarfWave = Math.sin(t * (isWalking ? 11.5 : 3)) * (isWalking ? 6 * speedRatio : 2.5);
 
     ctx.globalAlpha = isHiding ? 0.78 : 1;
 
@@ -87,7 +145,6 @@ export class Player {
     ctx.lineCap = 'round';
     ctx.lineWidth = 7;
     if (isHiding) {
-      // Crouched knees tucked close
       ctx.strokeStyle = '#111827';
       ctx.beginPath();
       ctx.moveTo(-4, -18 + bob);
@@ -95,13 +152,11 @@ export class Player {
       ctx.lineTo(2, -1);
       ctx.stroke();
     } else {
-      // Back leg
       ctx.strokeStyle = '#0f172a';
       ctx.beginPath();
       ctx.moveTo(-2, -24 + bob);
       ctx.lineTo(-2 - legSwing, -2);
       ctx.stroke();
-      // Front leg
       ctx.strokeStyle = '#1e293b';
       ctx.beginPath();
       ctx.moveTo(2, -24 + bob);
@@ -165,15 +220,17 @@ export class Player {
     ctx.lineWidth = 1.5;
     ctx.stroke();
 
-    // Glowing stealth visor
-    ctx.fillStyle = isHiding ? '#38bdf8' : '#f59e0b';
-    ctx.beginPath();
-    ctx.roundRect(2, headY - 3, 9, 4, 2);
-    ctx.fill();
+    // Glowing stealth visor (hidden slightly when facing up/away)
+    if (!isFacingUp) {
+      ctx.fillStyle = isHiding ? '#38bdf8' : '#f59e0b';
+      ctx.beginPath();
+      ctx.roundRect(2, headY - 3, 9, 4, 2);
+      ctx.fill();
+    }
 
     // Small state label above player when hiding
     if (isHiding) {
-      ctx.scale(this.facing, 1); // unflip text
+      ctx.scale(this.facing, 1);
       ctx.textAlign = 'center';
       ctx.fillStyle = '#38bdf8';
       ctx.font = '700 11px system-ui, sans-serif';

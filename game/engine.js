@@ -120,7 +120,7 @@ export class GameEngine {
     this.state.timerSeconds = 0;
     this.state.inventory = [];
     this.lastReportedSecond = -1;
-    this.player.reset(220, 418);
+    this.player.reset(220, 435);
     this.onTimerChange(0);
     this.setState(GAME_STATES.PLAYING);
   }
@@ -392,7 +392,12 @@ export class GameEngine {
     }
 
     if (this.state.phase === GAME_STATES.PLAYING) {
-      this.player.update(dt, this.keys, { minX: 48, maxX: BASE_WIDTH - 48 });
+      this.player.update(dt, this.keys, {
+        minX: 48,
+        maxX: BASE_WIDTH - 48,
+        minY: 388,
+        maxY: 498,
+      });
       this.state.timerSeconds += dt;
       const wholeSeconds = Math.floor(this.state.timerSeconds);
       if (wholeSeconds !== this.lastReportedSecond) {
@@ -663,7 +668,7 @@ export class GameEngine {
     ctx.textAlign = 'center';
     ctx.fillStyle = 'rgba(203, 213, 225, 0.7)';
     ctx.font = '600 13px system-ui, sans-serif';
-    ctx.fillText('A/D or ←/→ to Move  ·  Hold SHIFT or C to Hide  ·  ESC to Pause', BASE_WIDTH / 2, BASE_HEIGHT - 20);
+    ctx.fillText('WASD / Arrow Keys to Move  ·  Hold SHIFT or C to Hide  ·  ESC to Pause', BASE_WIDTH / 2, BASE_HEIGHT - 20);
   }
 
   drawOverlayCard(ctx, title, subtitle, accent = '#f59e0b') {
