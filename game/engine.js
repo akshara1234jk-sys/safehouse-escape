@@ -456,6 +456,7 @@ export class GameEngine {
 
       // Update patrolling guards, vision cone detection & alert feedback
       let maxSuspicion = 0;
+      let alertingGuards = 0;
       for (const g of this.guards) {
         updateGuardAI(g, dt, this.solids);
 
@@ -469,6 +470,7 @@ export class GameEngine {
           g.suspicion = Math.max(0, g.suspicion - dt * 0.9);
         }
 
+        if (g.suspicion > 0.08) alertingGuards += 1;
         if (g.suspicion > maxSuspicion) maxSuspicion = g.suspicion;
 
         if (g.suspicion >= 1 || (!this.player.isHiding && rectsOverlap(playerBox, g))) {
@@ -478,10 +480,11 @@ export class GameEngine {
         }
       }
 
+      this.alertingGuards = alertingGuards;
       if (this.player.isHiding) {
         this.state.detectionStatus = 'HIDDEN';
-      } else if (maxSuspicion > 0.08) {
-        this.state.detectionStatus = 'ALERT';
+      } else if (alertingGuards > 0) {
+        this.state.detectionStatus = alertingGuards > 1 ? `ALERT x${alertingGuards}` : 'ALERT';
       } else {
         this.state.detectionStatus = 'UNSEEN';
       }
@@ -539,9 +542,20 @@ export class GameEngine {
       case GAME_STATES.GAME_OVER:
         this.drawOverlayCard(ctx, 'GAME OVER', 'Time ran out. The safehouse remains locked.', '#ef4444');
         break;
-      case GAME_STATES.VICTORY:
-        this.drawOverlayCard(ctx, 'ESCAPED!', `Cleared in ${this.formatTime(Math.floor(this.state.timerSeconds))}`, '#22c55e');
+      case GAME_STATES.VICTORY: {
+        const idx = LEVELS.findIndex((l) => l.id === this.state.currentRoom);
+        const nextLevel = LEVELS[(idx + 1) % LEVELS.length];
+        const nextLabel = idx < LEVELS.length - 1
+          ? `Next: Level ${nextLevel.number} · ${nextLevel.name}`
+          : 'All levels cleared! Play again from Level 1';
+        this.drawOverlayCard(
+          ctx,
+          'ESCAPED!',
+          `Cleared in ${this.formatTime(Math.floor(this.state.timerSeconds))}  ·  Score: ${this.state.score}  ·  ${nextLabel}`,
+          '#22c55e'
+        );
         break;
+      }
     }
 
     this.drawButtons(ctx);
@@ -852,6 +866,24 @@ export class GameEngine {
       }
     }
 
+    // 6.5 Subtle guard patrol route indicators for stealth navigation
+    ctx.strokeStyle = 'rgba(239, 68, 68, 0.14)';
+    ctx.lineWidth = 1.5;
+    ctx.setLineDash([6, 6]);
+    for (const g of this.guards) {
+      const pts = g.waypoints && g.waypoints.length >= 2
+        ? g.waypoints
+        : [{ x: g.minX, y: g.y }, { x: g.maxX - g.w, y: g.y }];
+      ctx.beginPath();
+      ctx.moveTo(pts[0].x + g.w / 2, pts[0].y + g.h / 2);
+      for (let i = 1; i < pts.length; i++) {
+        ctx.lineTo(pts[i].x + g.w / 2, pts[i].y + g.h / 2);
+      }
+      if (pts.length > 2) ctx.closePath();
+      ctx.stroke();
+    }
+    ctx.setLineDash([]);
+
     // 7. Patrolling guards
     for (const g of this.guards) {
       const gx = g.x + g.w / 2;
@@ -940,10 +972,16 @@ export class GameEngine {
       ALERT: '#f59e0b',
       DETECTED: '#ef4444',
     };
-    const detColor = statusColors[this.state.detectionStatus] || '#22c55e';
+    const detColor = statusColors[this.state.detectionStatus] || (this.alertingGuards > 0 ? '#f59e0b' : '#22c55e');
+    const keyLocation =
+      this.state.currentRoom === 'living-room'
+        ? 'Start Zone'
+        : this.state.currentRoom === 'study'
+        ? 'Locked Study'
+        : 'Security Office';
     const objectiveText = this.hasKey
       ? 'Reach Exit Door & Escape'
-      : 'Find Keycard in Security Office';
+      : `Find Keycard in ${keyLocation}`;
 
     // Left HUD: Level & Score
     ctx.fillStyle = 'rgba(11, 15, 23, 0.88)';
