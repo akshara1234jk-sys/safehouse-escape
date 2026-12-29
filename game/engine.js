@@ -59,25 +59,80 @@ export class GameEngine {
     }));
   }
 
-  playUiClick() {
+  playSfx(type = 'click') {
     if (!this.state.soundEnabled) return;
     try {
       const AudioCtx = window.AudioContext || window.webkitAudioContext;
       if (!AudioCtx) return;
       if (!this.audioCtx) this.audioCtx = new AudioCtx();
+      const now = this.audioCtx.currentTime;
       const osc = this.audioCtx.createOscillator();
       const gain = this.audioCtx.createGain();
-      osc.type = 'triangle';
-      osc.frequency.setValueAtTime(520, this.audioCtx.currentTime);
-      osc.frequency.exponentialRampToValueAtTime(240, this.audioCtx.currentTime + 0.06);
-      gain.gain.setValueAtTime(0.08, this.audioCtx.currentTime);
-      gain.gain.exponentialRampToValueAtTime(0.001, this.audioCtx.currentTime + 0.065);
       osc.connect(gain);
       gain.connect(this.audioCtx.destination);
-      osc.start();
-      osc.stop(this.audioCtx.currentTime + 0.07);
+
+      if (type === 'pickup') {
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(580, now);
+        osc.frequency.exponentialRampToValueAtTime(980, now + 0.14);
+        gain.gain.setValueAtTime(0.09, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.16);
+        osc.start(now);
+        osc.stop(now + 0.17);
+      } else if (type === 'switch') {
+        osc.type = 'square';
+        osc.frequency.setValueAtTime(320, now);
+        osc.frequency.setValueAtTime(520, now + 0.06);
+        gain.gain.setValueAtTime(0.06, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.14);
+        osc.start(now);
+        osc.stop(now + 0.15);
+      } else if (type === 'victory') {
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(440, now);
+        osc.frequency.setValueAtTime(554, now + 0.1);
+        osc.frequency.setValueAtTime(659, now + 0.2);
+        gain.gain.setValueAtTime(0.1, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.38);
+        osc.start(now);
+        osc.stop(now + 0.4);
+      } else if (type === 'gameover') {
+        osc.type = 'sawtooth';
+        osc.frequency.setValueAtTime(220, now);
+        osc.frequency.exponentialRampToValueAtTime(95, now + 0.28);
+        gain.gain.setValueAtTime(0.08, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.3);
+        osc.start(now);
+        osc.stop(now + 0.32);
+      } else {
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(520, now);
+        osc.frequency.exponentialRampToValueAtTime(240, now + 0.06);
+        gain.gain.setValueAtTime(0.08, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.065);
+        osc.start(now);
+        osc.stop(now + 0.07);
+      }
     } catch {
       // Ignore audio errors if blocked by browser policy
+    }
+  }
+
+  playUiClick() {
+    this.playSfx('click');
+  }
+
+  saveBestScore(levelId, score) {
+    try {
+      const key = `safehouse-escape-best-${levelId}`;
+      const prev = Number(localStorage.getItem(key) || 0);
+      if (score > prev) {
+        localStorage.setItem(key, String(score));
+        return score;
+      }
+      return prev;
+    } catch {
+      return score;
     }
   }
 
@@ -137,6 +192,8 @@ export class GameEngine {
     this.lastReportedSecond = -1;
     this.hasKey = false;
     this.activePrompt = null;
+    this.alertingGuards = 0;
+    this.bestScore = 0;
     this.setupRoomEntities();
     this.player.reset(this.map.spawn.x, this.map.spawn.y);
     this.onTimerChange(0);
@@ -402,7 +459,7 @@ export class GameEngine {
       this.hasKey = true;
       this.state.inventory.push('Keycard');
       this.state.score += 250;
-      this.playUiClick();
+      this.playSfx('pickup');
     } else if (this.activePrompt.id === 'switch-cam' && !this.activePrompt.activated) {
       this.activePrompt.activated = true;
       for (const cam of this.cameras) {
@@ -410,7 +467,7 @@ export class GameEngine {
         cam.suspicion = 0;
       }
       this.state.score += 150;
-      this.playUiClick();
+      this.playSfx('switch');
     } else if (this.activePrompt.id === 'switch-gate' && !this.activePrompt.activated) {
       this.activePrompt.activated = true;
       for (const door of this.lockedDoors) {
@@ -418,12 +475,13 @@ export class GameEngine {
       }
       this.solids = [...this.map.walls, ...this.map.furniture];
       this.state.score += 150;
-      this.playUiClick();
+      this.playSfx('switch');
     } else if (this.activePrompt.id === 'exit-door') {
       if (this.hasKey) {
         const remaining = Math.max(0, Math.floor(this.state.timeLimitSeconds - this.state.timerSeconds));
         this.state.score += 500 + remaining * 2;
-        this.playUiClick();
+        this.bestScore = this.saveBestScore(this.state.currentRoom, this.state.score);
+        this.playSfx('victory');
         this.setState(GAME_STATES.VICTORY);
       }
     }
@@ -499,6 +557,7 @@ export class GameEngine {
 
         if (g.suspicion >= 1 || (!this.player.isHiding && rectsOverlap(playerBox, g))) {
           this.state.detectionStatus = 'DETECTED';
+          this.playSfx('gameover');
           this.setState(GAME_STATES.GAME_OVER);
           return;
         }
@@ -636,11 +695,12 @@ export class GameEngine {
         const nextLevel = LEVELS[(idx + 1) % LEVELS.length];
         const nextLabel = idx < LEVELS.length - 1
           ? `Next: Level ${nextLevel.number} · ${nextLevel.name}`
-          : 'All levels cleared! Play again from Level 1';
+          : 'All 5 levels cleared!';
+        const bestText = this.bestScore ? `  ·  Best: ${this.bestScore}` : '';
         this.drawOverlayCard(
           ctx,
           'ESCAPED!',
-          `Cleared in ${this.formatTime(Math.floor(this.state.timerSeconds))}  ·  Score: ${this.state.score}  ·  ${nextLabel}`,
+          `Time: ${this.formatTime(Math.floor(this.state.timerSeconds))}  ·  Score: ${this.state.score}${bestText}  ·  ${nextLabel}`,
           '#22c55e'
         );
         break;
